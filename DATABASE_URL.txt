@@ -1,0 +1,1 @@
+postgresql://avnadmin:AVNS_ASInpfsuht6O-LSGyLJ@camput-it-swp-projekt.j.aivencloud.com:23676/mydb?sslmode=require
