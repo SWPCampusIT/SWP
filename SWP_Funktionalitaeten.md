@@ -33,6 +33,12 @@
         - Cookies-Sessions implementieren? 
         - Bei Login und Registrierung muss überprüft werden, ob eine Session noch gültig ist. Ob das über ein Session-Cookie oder vom Backend aus mit GET/auth/me gemacht wird, muss noch geklärt werden
 
+
+
+## Fehler die bei der Bearbeitung aufgekommen sind:
+- auf der hauptpage unter: app/page.tsx werden nicht die methoden genutzt die in lib/api.ts definiert wurden. Redundanz: überlegen, ob man das nutzt oder die Methoden direkt auf der Seite definiert
+- api routen müssen umgesetzt werden, aktuell kommuniziert das frontend direkt mit dem backend
+
 -------------------------------------------------------------------------
 
 ## => EYAD, MO
