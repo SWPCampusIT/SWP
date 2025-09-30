@@ -47,14 +47,14 @@ Aufgabe Datenbank Entwurf:
 ***ACHTUNG*** die Datenbank darf im Moment NICHT verändert werden!
 
 **Datenbank-Entwurf**:
-- Strukur der Datenbank bestimmen (ggf. mit Julia --> ER-Modell)
-    - User-Tabelle und Hochschul-Mails <-- ACHTUNG auf Hinweise Anja Tenberger achten siehe unten 
-        - ggf. wird das mit einem Authentifizierungsprotokoll (Moodle) gemacht und es müssten nur User-ID's gespeichert werden
-    - Beziehung zu Buchungen etc. 
-    - weitere Tabellen? Welche sind nötig?
-    - Kann der Lageplan (Bild/Grundstrukur des Raums) in die Datenbank gespeichert? Macht das Sinn und ist in Postgres möglich? Welche Möglichkeiten haben wir?
-    - Alle Verfügbaren Räume in der Datenbank speichern? Gibt es eventuell bereits eine Schnittstelle (Campusinfo / offiziele Stundenplan-Seite)?   
-    - Umsetzung von Berechtigungen. Sollte das in der Datenbank gespeichert werden? Wie könnten diese Berechtigungen auch für die Benutzerobefläche (Frontend) umgesetzt werden. Vorschläge dazu...
+- Strukur der Datenbank bestimmen (ggf. mit Julia --> ER-Modell) **(Erledigt, muss aber mit Julia weiter gemacht werden, Julia funktionier bei mir am PC nicht!!!!!!!)**
+    - User-Tabelle und Hochschul-Mails <-- ACHTUNG auf Hinweise Anja Tenberger achten siehe unten **(Erledigt)**
+        - ggf. wird das mit einem Authentifizierungsprotokoll (Moodle) gemacht und es müssten nur User-ID's gespeichert werden **(Erledigt)**
+    - Beziehung zu Buchungen etc. **(Erledigt)**
+    - weitere Tabellen? Welche sind nötig? **(Erledigt)**
+    - Kann der Lageplan (Bild/Grundstrukur des Raums) in die Datenbank gespeichert? Macht das Sinn und ist in Postgres möglich? Welche Möglichkeiten haben wir? **(Erledigt)**
+    - Alle Verfügbaren Räume in der Datenbank speichern? Gibt es eventuell bereits eine Schnittstelle (Campusinfo / offiziele Stundenplan-Seite)? **(Erledigt)**
+    - Umsetzung von Berechtigungen. Sollte das in der Datenbank gespeichert werden? Wie könnten diese Berechtigungen auch für die Benutzerobefläche (Frontend) umgesetzt werden. Vorschläge dazu... **(Erledigt)**
     
 -------------------------------------------------------------------------
 
