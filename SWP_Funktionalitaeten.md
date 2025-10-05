@@ -79,6 +79,8 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
     - Bestätigungsmails umsetzen, für eine erfolgreiche Registrierung
     - Passwort vergessen umsetzen
     - Admin Vergabe umsetzen
+    - Bei mehrfachen Falscheingaben (Passwort): Anmeldung blockieren und Authentifizierungsmail schicken zum bestätigen.
+    - Mindestlänge beim registrieren umsetzen
 
     - noch keine API-Schnittstelle zu moodle (darum später kümmern, keine Priorität)
 
@@ -86,7 +88,7 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
     - "Rechte-Vergabe" bereits umgesetzt, wie das auf der Seite implementiert werden kann, dass ein Prof. mehr kann als ein Student, ist noch unklar und muss geprüft werden
 
     - Überlegung: Für einen Prof. bspw. einen zusätzlichen versteckten Button mit einer bestimmten Funktion (alle Studenten aus einem gebuchten Raum rausschmeißen). Diese muss mittels der Überprüfung der aktuellen gültigen Session (ist Benutzer angemeldet) und der geforderten Authorisierung (ist Benutzter (Prof.)) umgesetzt werden. Dieser Check wird mittels eigener API-Route und zusätzlichen Endpoints (@app.post("...")) im Backend/main.py geprüft.
-    
+
     - Admin Vergabe umsetzen
     
 
@@ -103,6 +105,9 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
         - Vorschlag: vllt. nur PFAD, um die Performance der DB nicht zu beeinträchtigen vgl.: __Backend/SQL/TEST_DATENBANK_TABLE.sql__
 
     - Abstimmen wie die Räume in der DB gespeichert werden können
+
+
+- pycache in gitignore korrekt hinzufügen
     
 -------------------------------------------------------------------------
 
