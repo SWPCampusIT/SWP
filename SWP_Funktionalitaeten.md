@@ -38,6 +38,7 @@
 ## Fehler die bei der Bearbeitung aufgekommen sind:
 - auf der hauptpage unter: app/page.tsx werden nicht die methoden genutzt die in lib/api.ts definiert wurden. Redundanz: überlegen, ob man das nutzt oder die Methoden direkt auf der Seite definiert
 - api routen müssen umgesetzt werden, aktuell kommuniziert das frontend direkt mit dem backend
+- falsche bcrypt version, musste in requirements.txt und damit im .venv ergänzt werden, da es sonst nicht funktioniert hatte
 
 -------------------------------------------------------------------------
 
@@ -61,6 +62,47 @@ Aufgabe Datenbank Entwurf:
     - Kann der Lageplan (Bild/Grundstrukur des Raums) in die Datenbank gespeichert? Macht das Sinn und ist in Postgres möglich? Welche Möglichkeiten haben wir? **(Erledigt)**
     - Alle Verfügbaren Räume in der Datenbank speichern? Gibt es eventuell bereits eine Schnittstelle (Campusinfo / offiziele Stundenplan-Seite)? **(Erledigt)**
     - Umsetzung von Berechtigungen. Sollte das in der Datenbank gespeichert werden? Wie könnten diese Berechtigungen auch für die Benutzerobefläche (Frontend) umgesetzt werden. Vorschläge dazu... **(Erledigt)**
+
+-------------------------------------------------------------------------
+# Nächste Aufgaben (Entwurf):
+__Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
+
+- Besprechung: Backend-Logik von Login/Registrierung 
+- Backend-Aufgaben verteilen
+- Backend main.py aufteilen / trennen in: models.py, database.py, etc.
+- .env Dateien erstellen für DATABASE-URL etc.
+
+- Login/Registrierung-Ergänzungen:
+    - Keine Validierung für korrekte Mail-Adressen der Profs.: Eventuell ein WebScrapper der eine DB mit aktuellen Daten befüllt für den Abgleich, damit kein Student sich als Prof. ausgeben kann: https://www.hochschule-bochum.de/fbe/team/alle-personen/#a
+
+    - Mehrfache Session Cookies: Es können mehrfache Session-Cookies erstellt werden, indem sich auf die Seite mit zurück gehen erneut angemeldet wird <=> Konsequenzen noch unklar und muss gefixxt werden
+    - Bestätigungsmails umsetzen, für eine erfolgreiche Registrierung
+    - Passwort vergessen umsetzen
+    - Admin Vergabe umsetzen
+
+    - noch keine API-Schnittstelle zu moodle (darum später kümmern, keine Priorität)
+
+- Rechte:
+    - "Rechte-Vergabe" bereits umgesetzt, wie das auf der Seite implementiert werden kann, dass ein Prof. mehr kann als ein Student, ist noch unklar und muss geprüft werden
+
+    - Überlegung: Für einen Prof. bspw. einen zusätzlichen versteckten Button mit einer bestimmten Funktion (alle Studenten aus einem gebuchten Raum rausschmeißen). Diese muss mittels der Überprüfung der aktuellen gültigen Session (ist Benutzer angemeldet) und der geforderten Authorisierung (ist Benutzter (Prof.)) umgesetzt werden. Dieser Check wird mittels eigener API-Route und zusätzlichen Endpoints (@app.post("...")) im Backend/main.py geprüft.
+    
+    - Admin Vergabe umsetzen
+    
+
+- auf der hauptpage unter: app/page.tsx werden nicht die methoden genutzt die in lib/api.ts definiert wurden. Redundanz, muss sowieso entfernt werden, da es nur eine Abhängigkeit zu dem Backend-Test (Omar): "ITEMS" ist.
+
+- DB in Abstimmung erweitern:
+    - ACHTUNG: akutelle Tabellen nur mit Vorsicht erweitern, da diese dann auch für das Model in Backend/main.py angepasst werden müssen
+
+    - Grundsstruktur für Login/Registrierung wurde angelegt, muss aber mit z.B. der Tabelle: "Räume" erweitert werden, vgl.: __Backend/SQL/TEST_DATENBANK_TABLE.sql__
+
+    - Abstimmen welche Tabellen/Spalten in der DB ergänzt werden müssen, da bereits einige angelegt sind.
+
+    - Abstimmen wie der Lageplan (Bilder) in der DB abgespeichet werden sollen
+        - Vorschlag: vllt. nur PFAD, um die Performance der DB nicht zu beeinträchtigen vgl.: __Backend/SQL/TEST_DATENBANK_TABLE.sql__
+
+    - Abstimmen wie die Räume in der DB gespeichert werden können
     
 -------------------------------------------------------------------------
 
@@ -107,9 +149,9 @@ Wie diese Dokumentation stattfindet und ob weiter github und .md Dateien genutzt
 
 
 # Funktionale Anforderungen
-1.	Benutzerregistrierung und -anmeldung
+1.	Benutzerregistrierung und -anmeldung                                        ✅
 •	Registrierung über die Hochschul-Mailadresse
-•	Anmeldung mit E-Mail und Passwort
+•	Anmeldung mit E-Mail und Passwort  
 
 2.	Raumübersicht & Filterung
 •	Übersicht über alle Räume inklusive Belegung, Ausstattung und Standort
@@ -158,7 +200,7 @@ Wie diese Dokumentation stattfindet und ob weiter github und .md Dateien genutzt
 -	Nutzerrollen: Verschiedene Arten von Nutzern mit unterschiedlichen Rechten (z. B. Studierende, Dozierende, Admins)
 
 
-### Berechtiugngen (eventuell erstmal nicht soo relevant)
+### Berechtiugngen (WICHTIG)
 
 - bestimmte Berechtigungen für die Datenbank sowie für die Webanwendung umsetzen , damit man nicht nur einen User hat der alles darf
 
@@ -166,17 +208,21 @@ Bespiel: (ist NOCH NICHT WICHTIG!!!)
 -- Haupt-Admin (aus .env oder Standarduser)
 -- wird durch POSTGRES_USER und POSTGRES_PASSWORD automatisch erstellt
 
--- Nur lesender Benutzer
+-- Nur lesender Benutzer 🟠 Unklar wofür?
 CREATE USER readonly_user WITH PASSWORD 'readonly123';
 GRANT CONNECT ON DATABASE projekt_db TO readonly_user;
 GRANT USAGE ON SCHEMA public TO readonly_user;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO readonly_user;
 
--- App-Benutzer (lesen/schreiben)
+-- App-Benutzer (lesen/schreiben) 🟢 meiner Meinung nach umgesetzt, Datenbank Zugriffe werden über swp_app_rw_role gemacht
+
 CREATE USER app_user WITH PASSWORD 'app123';
 GRANT CONNECT ON DATABASE projekt_db TO app_user;
 GRANT USAGE, SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
 
+
+
+🔴

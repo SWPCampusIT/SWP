@@ -102,7 +102,7 @@ CREATE TABLE auth_protokolle (
 -- kommentare (id, eintrag_id, benutzer_id, kommentar, erstellt_am)
 -- einstellungen (id, schluessel, wert)
 -- bestaetigungsmails (id, benutzer_id, token, erstellt_am, verwendet)
--- auth_protokolle (id, benutzer_id, externer_user_id, system, erstellt_am)
+-- auth_protokolle (id, benutzer_id, externer_user_id, system, erstellt_am) <= vllt. bereits umgesetzt, wenn damit die Sessions gemeint sind (David Kuhn)
 
 -- Beziehungen:
 -- benutzer_rolle: N:M Beziehung zwischen benutzer und rollen
@@ -129,7 +129,9 @@ CREATE TABLE auth_protokolle (
 -- Eine automatisierte Anbindung wäre jedoch langfristig sinnvoll, um die Daten aktuell zu halten und den Pflegeaufwand zu minimieren.
 
 
--- Umsetzung von Berechtigungen:
+-- Umsetzung von Berechtigungen: <= teilweise Umgesetzt: Rollen-Check muss in Verbindung zu der aktuellen gültigen Session geprüft werden, ob z.B. jemand Authorisiert ist einen Button zu drücken. 
+                                                      -- Dieser Check muss im Backend realisiert werden.
+
 -- Ja, Berechtigungen sollten in der Datenbank gespeichert werden, um eine zentrale und sichere Verwaltung zu gewährleisten.
 -- Dies kann z.B. über eine Rollen- und Rechteverwaltung erfolgen (siehe Tabellen "rollen" und "benutzer_rolle").
 -- Für die Benutzeroberfläche (Frontend) können die Berechtigungen nach dem Login über das Backend abgefragt werden.
@@ -140,4 +142,7 @@ CREATE TABLE auth_protokolle (
 -- 2. Nach erfolgreichem Login gibt das Backend die Rollen/Rechte des Users als Teil des Tokens oder als separates Objekt zurück.
 -- 3. Das Frontend prüft diese Informationen und blendet Funktionen entsprechend ein oder aus.
 -- 4. Zusätzlich sollte das Backend bei jedem API-Aufruf die Berechtigung prüfen, um Manipulationen im Frontend zu verhindern.
+
+
+
 

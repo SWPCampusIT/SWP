@@ -6,13 +6,16 @@ import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Menu } from "lucide-react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const pathname = usePathname()
+  const router = useRouter()
 
   useEffect(() => {
     const handleScroll = () => {
@@ -28,6 +31,48 @@ export default function Header() {
       window.removeEventListener("scroll", handleScroll)
     }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    const checkAuth = async () => {
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "include", cache: "no-store" })
+        if (!cancelled) {
+          setIsAuthenticated(res.ok)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setIsAuthenticated(false)
+        }
+      }
+    }
+
+    checkAuth()
+
+    return () => {
+      cancelled = true
+    }
+  }, [pathname])
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true)
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      })
+      if (res.ok) {
+        setIsAuthenticated(false)
+        setIsOpen(false)
+        router.push("/")
+      }
+    } catch (error) {
+      console.error("Logout fehlgeschlagen", error)
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
 
   const navigation = [
     { name: "Startseite", href: "/" },
@@ -71,12 +116,24 @@ export default function Header() {
                   </Link>
                 ))}
                 <div className="flex flex-col gap-3 mt-6">
-                  <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
-                    <Link href="/login">Anmelden</Link>
-                  </Button>
-                  <Button asChild variant="outline" className="w-full">
-                    <Link href="/register">Registrieren</Link>
-                  </Button>
+                  {isAuthenticated ? (
+                    <Button
+                      className="w-full bg-blue-600 hover:bg-blue-700"
+                      onClick={handleLogout}
+                      disabled={isLoggingOut}
+                    >
+                      {isLoggingOut ? "Abmelden..." : "Abmelden"}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
+                        <Link href="/login">Anmelden</Link>
+                      </Button>
+                      <Button asChild variant="outline" className="w-full">
+                        <Link href="/register">Registrieren</Link>
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             </SheetContent>
@@ -100,15 +157,32 @@ export default function Header() {
           ))}
         </nav>
         <div className="hidden md:flex items-center gap-3">
-          <Button asChild variant="ghost" className="font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50">
-            <Link href="/login">Anmelden</Link>
-          </Button>
-          <Button
-            asChild
-            className="bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-200 transition-all hover:translate-y-[-2px]"
-          >
-            <Link href="/register">Registrieren</Link>
-          </Button>
+          {isAuthenticated ? (
+            <Button
+              variant="ghost"
+              className="font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+            >
+              {isLoggingOut ? "Abmelden..." : "Abmelden"}
+            </Button>
+          ) : (
+            <>
+              <Button
+                asChild
+                variant="ghost"
+                className="font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50"
+              >
+                <Link href="/login">Anmelden</Link>
+              </Button>
+              <Button
+                asChild
+                className="bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-200 transition-all hover:translate-y-[-2px]"
+              >
+                <Link href="/register">Registrieren</Link>
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </header>

@@ -1,0 +1,102 @@
+<#
+    start-dev.ps1
+    -----------------
+    Dieses Skript startet Backend (FastAPI) und Frontend (Next.js) fuer die lokale Entwicklung.
+
+    Ausfuehrung:
+      1. PowerShell oeffnen (ggf. Ausfuehrungsrichtlinie erlauben !!!NUR BEIM ERSTEN MAL!!!:
+
+         Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+      2. Ins Projektverzeichnis wechseln.
+      
+      3. Skript starten: .\scripts\start-dev.ps1
+         - Optional:     .\scripts\start-dev.ps1 -SkipInstall (ueberspringt pip/npm install)
+
+    Voraussetzungen:
+      - Python 3.13.7 (ueber den Windows Python Launcher `py`).
+      - Node.js inkl. npm.
+
+    Wird eine Voraussetzung nicht gefunden, bricht das Skript ab und zeigt einen Hinweis.
+#>
+
+param(
+    [switch]$SkipInstall
+)
+
+$scriptRoot   = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repoRoot     = Split-Path $scriptRoot
+$backendPath  = Join-Path $repoRoot "backend"
+$frontendPath = Join-Path $repoRoot "frontend"
+$venvPath     = Join-Path $backendPath ".venv"
+$pythonExe    = Join-Path $venvPath "Scripts\python.exe"
+
+function Fail($message) {
+    Write-Host "[Fehler] $message" -ForegroundColor Red
+    exit 1
+}
+
+if (-not (Test-Path $backendPath)) { Fail "Backend-Verzeichnis wurde nicht gefunden: $backendPath" }
+if (-not (Test-Path $frontendPath)) { Fail "Frontend-Verzeichnis wurde nicht gefunden: $frontendPath" }
+
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Fail "npm wurde nicht gefunden. Installiere Node.js (inkl. npm) und starte das Skript erneut."
+}
+
+if (-not (Test-Path $venvPath)) {
+    Write-Host "Virtuelle Umgebung (.venv) nicht gefunden - versuche Python 3.13.7 zu verwenden..." -ForegroundColor Yellow
+
+    try {
+        $pyVersion = (& py -3.13 -c "import sys; print(sys.version)" 2>$null).Trim()
+    } catch {
+        $pyVersion = $null
+    }
+
+    if (-not $pyVersion) {
+        Fail "Python 3.13.7 wurde nicht gefunden. Installiere Python 3.13.7 und starte das Skript erneut."
+    }
+
+    if (-not $pyVersion.StartsWith("3.13.7")) {
+        Fail "Gefundene Python-Version ist $pyVersion - benoetigt wird 3.13.7."
+    }
+
+    Write-Host "Erstelle virtuelle Umgebung..." -ForegroundColor Yellow
+    & py -3.13 -m venv $venvPath
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Erstellen der virtuellen Umgebung ist fehlgeschlagen."
+    }
+    Write-Host "Virtuelle Umgebung erstellt unter $venvPath" -ForegroundColor Green
+}
+
+if (-not $SkipInstall) {
+    Write-Host "Installiere Python-Abhaengigkeiten..." -ForegroundColor Yellow
+    & $pythonExe -m pip install --upgrade pip | Out-Null
+    & $pythonExe -m pip install -r (Join-Path $backendPath "requirements.txt")
+    if ($LASTEXITCODE -ne 0) { Fail "pip install ist fehlgeschlagen." }
+
+    $nodeModulesPath = Join-Path $frontendPath "node_modules"
+    if (-not (Test-Path $nodeModulesPath)) {
+        Write-Host "Installiere Node-Abhaengigkeiten (npm install)..." -ForegroundColor Yellow
+        Push-Location $frontendPath
+        npm install
+        $exitCode = $LASTEXITCODE
+        Pop-Location
+        if ($exitCode -ne 0) { Fail "npm install ist fehlgeschlagen." }
+    }
+}
+
+Write-Host "Starte Backend (uvicorn)..." -ForegroundColor Cyan
+$backendCommand = "cd `"$backendPath`"; & `"$pythonExe`" -m uvicorn main:app --reload --port 8000"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", $backendCommand
+
+Write-Host "Starte Frontend (npm run dev)..." -ForegroundColor Cyan
+$frontendCommand = "cd `"$frontendPath`"; npm run dev"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", $frontendCommand
+
+Write-Host "Backend und Frontend laufen nun in separaten PowerShell-Fenstern." -ForegroundColor Green
+
+
+
+
+
+

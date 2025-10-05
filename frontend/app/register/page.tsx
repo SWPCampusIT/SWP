@@ -7,20 +7,96 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useToast } from "@/components/ui/use-toast"
 
 export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
+  //weiterleiten zur nächsten Seite 
+  const router = useRouter()
+  const { toast } = useToast()
+
+//Button wird submitted und form-Element gespeichert, also alle Daten die zu dem submit gehören
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault() // Seite soll nicht neuladen
+
+    const form = e.currentTarget
+    const formData = new FormData(form)
+    const email = formData.get("email")?.toString().trim() ?? ""
+    const password = formData.get("password")?.toString() ?? ""
+    const confirmPassword = formData.get("confirm_password")?.toString() ?? ""
+
+    // Debug-Log: sollte immer erscheinen, sobald Formular abgeschickt wurde
+    console.log("[Register] Submit gestartet", { email })
+
+    // Pflichtfelder checken
+    if (!email || !password) {
+      toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
+      return
+    }
+
+    // Passwörter müssen übereinstimmen
+    if (password !== confirmPassword) {
+      toast({ variant: "destructive", title: "Passwörter stimmen nicht überein." })
+      return
+    }
+
+    const validDomains = ["@stud.hs-bochum.de", "@hs-bochum.de"]
+    if (!validDomains.some((domain) => email.endsWith(domain))) {
+      toast({
+        variant: "destructive",
+        title: "Ungültige E-Mail-Adresse",
+        description: "Bitte nutze deine Hochschuladresse (…@stud.hs-bochum.de oder …@hs-bochum.de).",
+      })
+      return
+    }
+
     setIsLoading(true)
-    // Simuliere Registrierung
-    setTimeout(() => {
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          first_name: null, // optional, werden später aus der Mail gezogen, oder Tabelle wird angepasst
+          last_name: null,
+        }),
+      })
+
+      const payload = await response.json().catch(() => null)
+
+      if (!response.ok) {
+        const message = (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
+        toast({
+          variant: "destructive",
+          title: "Registrierung fehlgeschlagen",
+          description: message ?? "Bitte überprüfe deine Eingaben und versuche es erneut.",
+        })
+        return
+      }
+
+      // Erfolgsfall: Formular leeren und weiter zum Login
+      form.reset()
+      toast({
+        title: "Registrierung erfolgreich",
+        description: "Du kannst dich nun anmelden.",
+      })
+      router.push("/login")
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Server nicht erreichbar",
+        description: "Versuche es später erneut.",
+      })
+      return
+    } finally {
       setIsLoading(false)
-    }, 1500)
+    }
   }
+
 
   return (
     <div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-4rem)] py-8">
@@ -30,60 +106,29 @@ export default function RegisterPage() {
           <CardDescription>Erstelle ein neues Konto für die Webseite</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="student">
-            <TabsList className="grid w-full grid-cols-2 mb-4">
-              <TabsTrigger value="student">Studierende</TabsTrigger>
-              <TabsTrigger value="faculty">Lehrende</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="student">
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="student-id">Matrikelnummer</Label>
-                  <Input id="student-id" placeholder="z.B. 123456" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="student-email">E-Mail-Adresse</Label>
-                  <Input id="student-email" type="email" placeholder="z.B. max.mustermann@uni.de" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="student-password">Passwort</Label>
-                  <Input id="student-password" type="password" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="student-password-repeat">Passwort wiederholen</Label>
-                  <Input id="student-password-repeat" type="password" required />
-                </div>
-                <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
-                  {isLoading ? "Registrierung läuft..." : "Registrieren"}
-                </Button>
-              </form>
-            </TabsContent>
-
-            <TabsContent value="faculty">
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="faculty-id">Kennung</Label>
-                  <Input id="faculty-id" placeholder="z.B. prof.mustermann" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="faculty-email">E-Mail-Adresse</Label>
-                  <Input id="faculty-email" type="email" placeholder="z.B. prof.mustermann@uni.de" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="faculty-password">Passwort</Label>
-                  <Input id="faculty-password" type="password" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="faculty-password-repeat">Passwort wiederholen</Label>
-                  <Input id="faculty-password-repeat" type="password" required />
-                </div>
-                <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
-                  {isLoading ? "Registrierung läuft..." : "Registrieren"}
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="register-email">E-Mail-Adresse</Label>
+              <Input
+                id="register-email"
+                name="email"
+                type="email"
+                placeholder="z.B. max.muster@stud.hs-bochum.de"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="register-password">Passwort</Label>
+              <Input id="register-password" name="password" type="password" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="register-password-repeat">Passwort wiederholen</Label>
+              <Input id="register-password-repeat" name="confirm_password" type="password" required />
+            </div>
+            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
+              {isLoading ? "Registrierung läuft..." : "Registrieren"}
+            </Button>
+          </form>
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           <div className="text-sm text-center text-muted-foreground">
