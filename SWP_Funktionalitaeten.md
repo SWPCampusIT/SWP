@@ -64,7 +64,7 @@ Aufgabe Datenbank Entwurf:
     - Umsetzung von Berechtigungen. Sollte das in der Datenbank gespeichert werden? Wie könnten diese Berechtigungen auch für die Benutzerobefläche (Frontend) umgesetzt werden. Vorschläge dazu... **(Erledigt)**
 
 -------------------------------------------------------------------------
-# Nächste Aufgaben (Entwurf):
+# Nächste Aufgaben 1:
 __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 
 - Besprechung: Backend-Logik von Login/Registrierung 
