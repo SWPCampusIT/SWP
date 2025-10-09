@@ -74,6 +74,7 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 
 - Login/Registrierung-Ergänzungen:
     - Keine Validierung für korrekte Mail-Adressen der Profs.: Eventuell ein WebScrapper der eine DB mit aktuellen Daten befüllt für den Abgleich, damit kein Student sich als Prof. ausgeben kann: https://www.hochschule-bochum.de/fbe/team/alle-personen/#a
+      => ACHTUNG: ggf. ist das nicht nötig, wenn die Mail sowieso bestätigt werden muss!!!
 
     - Mehrfache Session Cookies: Es können mehrfache Session-Cookies erstellt werden, indem sich auf die Seite mit zurück gehen erneut angemeldet wird <=> Konsequenzen noch unklar und muss gefixxt werden
     - Bestätigungsmails umsetzen, für eine erfolgreiche Registrierung
@@ -84,12 +85,19 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 
     - noch keine API-Schnittstelle zu moodle (darum später kümmern, keine Priorität)
 
-- Rechte:
+- Frontend Ergänzungen:
+    - Wenn man sich anmeldet muss auf der Hauptpage die beiden Buttons für Anmeldung und Registrieren, die sich mitten auf der Seite befinden entfernt werden!
+    - Danach müssen Schrittweise die "Dummy-Daten" entfernt werden 
+
+-------------------------------------------------------------------------
+# Backlog (Aufgaben die erst später angegangen werden können)
+
+ - Rechte:
     - "Rechte-Vergabe" bereits umgesetzt, wie das auf der Seite implementiert werden kann, dass ein Prof. mehr kann als ein Student, ist noch unklar und muss geprüft werden
 
     - Überlegung: Für einen Prof. bspw. einen zusätzlichen versteckten Button mit einer bestimmten Funktion (alle Studenten aus einem gebuchten Raum rausschmeißen). Diese muss mittels der Überprüfung der aktuellen gültigen Session (ist Benutzer angemeldet) und der geforderten Authorisierung (ist Benutzter (Prof.)) umgesetzt werden. Dieser Check wird mittels eigener API-Route und zusätzlichen Endpoints (@app.post("...")) im Backend/main.py geprüft.
 
-    - Admin Vergabe umsetzen
+- Admin Vergabe umsetzen
     
 
 - auf der hauptpage unter: app/page.tsx werden nicht die methoden genutzt die in lib/api.ts definiert wurden. Redundanz, muss sowieso entfernt werden, da es nur eine Abhängigkeit zu dem Backend-Test (Omar): "ITEMS" ist.
@@ -105,6 +113,9 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
         - Vorschlag: vllt. nur PFAD, um die Performance der DB nicht zu beeinträchtigen vgl.: __Backend/SQL/TEST_DATENBANK_TABLE.sql__
 
     - Abstimmen wie die Räume in der DB gespeichert werden können
+ 
+- Frontend Ergänzungen:
+    - "Dummy-Daten" schrittweise entfernen 
 
 
 - pycache in gitignore korrekt hinzufügen
