@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, List
 from pydantic import BaseModel, EmailStr, field_validator
 
 if TYPE_CHECKING:
-    from .models import User
+    from ..models import User
 
 class UserCreate(BaseModel):
     email: EmailStr

@@ -6,9 +6,9 @@ from fastapi import Depends, HTTPException, status, Cookie
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
-from .config import SESSION_COOKIE_NAME, SESSION_COOKIE_SAMESITE, SESSION_COOKIE_SECURE, SESSION_TTL_SECONDS
-from .database import get_session
-from .models import Role, User, UserSession
+from ..config import SESSION_COOKIE_NAME, SESSION_COOKIE_SAMESITE, SESSION_COOKIE_SECURE, SESSION_TTL_SECONDS
+from ..database import get_session
+from ..models import Role, User, UserSession
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
