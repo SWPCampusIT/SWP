@@ -31,6 +31,27 @@ $frontendPath = Join-Path $repoRoot "frontend"
 $venvPath     = Join-Path $backendPath ".venv"
 $pythonExe    = Join-Path $venvPath "Scripts\python.exe"
 
+function Load-DotEnv($path) {
+    if (-not (Test-Path $path)) { return }
+
+    Get-Content $path | ForEach-Object {
+        $line = $_.Trim()
+        if (-not $line -or $line.StartsWith("#")) { return }
+
+        $eqIndex = $line.IndexOf("=")
+        if ($eqIndex -lt 0) { return }
+
+        $name  = $line.Substring(0, $eqIndex).Trim()
+        $value = $line.Substring($eqIndex + 1).Trim().Trim('"').Trim("'")
+
+        if ($name) {
+            [System.Environment]::SetEnvironmentVariable($name, $value, "Process")
+        }
+    }
+}
+
+Load-DotEnv (Join-Path $backendPath ".env")
+
 function Fail($message) {
     Write-Host "[Fehler] $message" -ForegroundColor Red
     exit 1
@@ -86,7 +107,7 @@ if (-not $SkipInstall) {
 }
 
 Write-Host "Starte Backend (uvicorn)..." -ForegroundColor Cyan
-$backendCommand = "cd `"$backendPath`"; & `"$pythonExe`" -m uvicorn main:app --reload --port 8000"
+$backendCommand = "Push-Location `"$repoRoot`"; & `"$pythonExe`" -m uvicorn backend.main:app --reload --port 8000; Pop-Location"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $backendCommand
 
 Write-Host "Starte Frontend (npm run dev)..." -ForegroundColor Cyan

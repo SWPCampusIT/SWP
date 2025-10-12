@@ -1,32 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import Image from "next/image"
 import Link from "next/link"
 import { BookOpen, Building2, Calendar, Clock, Users, ArrowRight } from "lucide-react"
-
-type Item = { id: number; name: string };
-
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-async function fetchItems(): Promise<Item[]> {
-  const res = await fetch(`${API}/items`);
-  if (!res.ok) throw new Error("Failed to fetch");
-  return res.json();
-}
-
-async function postItem(name: string): Promise<Item> {
-  const res = await fetch(`${API}/items`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-  if (!res.ok) throw new Error("Failed to create");
-  return res.json();
-}
-
 
 export default function Home() {
   return (
@@ -482,63 +460,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-      {/* Demo backend connection section */}
-      <section className="py-20 md:py-32 bg-gray-50">
-        <div className="container mx-auto px-4">
-          <h2 className="text-2xl font-bold mb-4">Test Backend Verbindung</h2>
-          <p className="mb-6 text-gray-600">
-            Hier kannst du Daten von deinem Python/FastAPI Backend laden.
-          </p>
-
-          <BackendDemo />
-        </div>
-      </section>
     </div>
   )
 }
-
-function BackendDemo() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [name, setName] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchItems()
-      .then(setItems)
-      .finally(() => setLoading(false));
-  }, []);
-
-  async function addItem() {
-    if (!name.trim()) return;
-    const created = await postItem(name.trim());
-    setItems(prev => [...prev, created]);
-    setName("");
-  }
-
-  return (
-    <div className="bg-white rounded-xl shadow p-6 space-y-4">
-      <div className="flex gap-2">
-        <input
-          className="flex-1 border rounded px-3 py-2"
-          placeholder="Neues Item"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button onClick={addItem} className="bg-blue-600 text-white">
-          Hinzufügen
-        </Button>
-      </div>
-
-      {loading ? (
-        <p>Lade Daten...</p>
-      ) : (
-        <ul className="list-disc pl-6 space-y-1">
-          {items.map((i) => (
-            <li key={i.id}>{i.name}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-

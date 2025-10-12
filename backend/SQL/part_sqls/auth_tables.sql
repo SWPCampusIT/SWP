@@ -62,3 +62,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_roles TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; 
 GRANT USAGE, SELECT ON SEQUENCE roles_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. nötig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhöht wird 
 
+
+-- Professoren-Validierungstabelle
+CREATE TABLE IF NOT EXISTS public.prof_validierung (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    title VARCHAR(255),
+    source_url VARCHAR(512) NOT NULL,
+    scraped_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_prof_validierung_email UNIQUE (email)
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prof_validierung TO swp_app_rw;
+GRANT USAGE, SELECT ON SEQUENCE prof_validierung_id_seq TO swp_app_rw;

@@ -1,0 +1,51 @@
+from typing import TYPE_CHECKING, List
+from pydantic import BaseModel, EmailStr, field_validator
+
+if TYPE_CHECKING:
+    from .models import User
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    first_name: str | None = None
+    last_name: str | None = None
+
+    @field_validator("email")
+    @classmethod
+    def validate_domain(cls, value: str) -> str:
+        allowed = ("@stud.hs-bochum.de", "@hs-bochum.de")
+        if not value.endswith(allowed):
+            raise ValueError("E-Mail muss eine Hochschuladresse sein.")
+        return value
+
+class UserOut(BaseModel):
+    id: int
+    email: EmailStr
+    roles: List[str]
+    first_name: str | None
+    last_name: str | None
+
+    @staticmethod
+    def from_orm_user(user: "User") -> "UserOut":
+        return UserOut(
+            id=user.id,
+            email=user.email,
+            roles=[role.name for role in user.roles],
+            first_name=user.first_name,
+            last_name=user.last_name,
+        )
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+class LoginResponse(BaseModel):
+    id: int
+    email: EmailStr
+    roles: List[str]
+
+class MeResponse(BaseModel):
+    id: int
+    email: EmailStr
+    roles: List[str]
+
