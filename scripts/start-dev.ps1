@@ -107,7 +107,7 @@ if (-not $SkipInstall) {
 }
 
 Write-Host "Starte Backend (uvicorn)..." -ForegroundColor Cyan
-$backendCommand = "Push-Location `"$repoRoot`"; & `"$pythonExe`" -m uvicorn backend.main:app --reload --port 8000; Pop-Location"
+$backendCommand = "Push-Location `"$repoRoot`"; & `"$pythonExe`" -m uvicorn backend.app.main:app --reload --port 8000; Pop-Location"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $backendCommand
 
 Write-Host "Starte Frontend (npm run dev)..." -ForegroundColor Cyan
@@ -115,6 +115,7 @@ $frontendCommand = "cd `"$frontendPath`"; npm run dev"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $frontendCommand
 
 Write-Host "Backend und Frontend laufen nun in separaten PowerShell-Fenstern." -ForegroundColor Green
+
 
 
 

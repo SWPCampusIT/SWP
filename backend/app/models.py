@@ -1,8 +1,9 @@
-from typing import TYPE_CHECKING, List
+from typing import List, TYPE_CHECKING
+
 from pydantic import BaseModel, EmailStr, field_validator
 
 if TYPE_CHECKING:
-    from ..models import User
+    from backend.db.models import User
 
 class UserCreate(BaseModel):
     email: EmailStr
@@ -48,4 +49,3 @@ class MeResponse(BaseModel):
     id: int
     email: EmailStr
     roles: List[str]
-

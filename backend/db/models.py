@@ -1,11 +1,12 @@
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, text
 from sqlalchemy.orm import relationship
 
-from ..database import Base
+from .session import Base
 
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
+
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(255), nullable=False)
     hashed_password = Column(String(255), nullable=False)
@@ -14,23 +15,28 @@ class User(Base):
     is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
     roles = relationship("Role", secondary="user_roles", back_populates="users", lazy="joined")
 
 class Role(Base):
     __tablename__ = "roles"
+
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(50), unique=True, nullable=False)
     description = Column(String)
+
     users = relationship("User", secondary="user_roles", back_populates="roles")
 
 class UserRole(Base):
     __tablename__ = "user_roles"
+
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     role_id = Column(Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)
     assigned_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 class UserSession(Base):
     __tablename__ = "sessions"
+
     id = Column(String(128), primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -46,4 +52,4 @@ class ProfessorValidation(Base):
     email = Column(String(255), nullable=False, index=True)
     title = Column(String(255))
     source_url = Column(String(512), nullable=False)
-    scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, onupdate=func.now())
+    scraped_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

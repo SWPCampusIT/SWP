@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from bs4.element import Tag
 from sqlalchemy.orm import Session
 
-from .models import ProfessorValidation
+from backend.db.models import ProfessorValidation
 
 SCRAPE_URL = "https://www.hochschule-bochum.de/fbe/team/alle-personen/"
 REQUEST_TIMEOUT = 15  # seconds
@@ -29,16 +29,12 @@ class ProfessorRecord:
 
 
 def sync_professor_table(db: Session) -> List[ProfessorValidation]:
-    """
-    Aktualisiert die Tabelle `prof_validierung` mit den neuesten Professor:inneneinträgen
-    von der Hochschulseite. Bestehende Einträge werden komplett ersetzt, damit
-    veraltete Datensätze entfernt werden.
-    """
+    """Synchronises the validation table with the current professor data."""
     records = list(fetch_professor_records())
     if not records:
         raise RuntimeError("Konnte keine Professoren-Daten von der Hochschulseite auslesen.")
 
-    logger.info("Aktualisiere prof_validierung mit %s Einträgen", len(records))
+    logger.info("Aktualisiere prof_validierung mit %s Eintraegen", len(records))
     db.query(ProfessorValidation).delete(synchronize_session=False)
     for record in records:
         db.add(
@@ -67,7 +63,7 @@ def fetch_professor_records() -> Iterable[ProfessorRecord]:
     for mail_link in soup.select("a[data-mailto-token]"):
         email = _extract_email_from_link(mail_link)
         if not email or not email.endswith("@hs-bochum.de"):
-            # Nur Hochschulaccounts berücksichtigen.
+            # Nur Hochschulaccounts beruecksichtigen.
             continue
 
         container = _find_person_container(mail_link)
@@ -168,3 +164,4 @@ def _extract_title(text: str) -> str | None:
 
     candidate = text[start:end].strip(" ,;-")
     return candidate or None
+
