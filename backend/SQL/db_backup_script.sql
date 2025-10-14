@@ -55,21 +55,13 @@ INSERT INTO public.roles (name, description) VALUES
     ('admin', 'Administrationsrechte')
 ON CONFLICT (name) DO NOTHING;
 
--- Zuordnung User ↔ Rollen
+-- Zuordnung User <=> Rollen
 CREATE TABLE IF NOT EXISTS public.user_roles (
     user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     role_id INTEGER NOT NULL REFERENCES public.roles(id) ON DELETE CASCADE,
     assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, role_id)
 );
-
--- Berechtigungen
--- Ensure privileges include the new table for the app role. <= muss zusätzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO swp_app_rw;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.roles TO swp_app_rw;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_roles TO swp_app_rw;
-GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; 
-GRANT USAGE, SELECT ON SEQUENCE roles_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. nötig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhöht wird 
 
 --User/Cookie-Session für Login
 CREATE TABLE IF NOT EXISTS public.sessions (
@@ -80,7 +72,27 @@ CREATE TABLE IF NOT EXISTS public.sessions (
     last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Professoren-Validierungstabelle
+CREATE TABLE IF NOT EXISTS public.prof_validierung (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    title VARCHAR(255),
+    source_url VARCHAR(512) NOT NULL,
+    scraped_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_prof_validierung_email UNIQUE (email)
+);
+
+-- Berechtigungen
+-- Ensure privileges include the new table for the app role. <= muss zusätzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO swp_app_rw;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.roles TO swp_app_rw;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_roles TO swp_app_rw;
+GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; 
+GRANT USAGE, SELECT ON SEQUENCE roles_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. nötig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhöht wird 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO swp_app_rw;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prof_validierung TO swp_app_rw;
+GRANT USAGE, SELECT ON SEQUENCE prof_validierung_id_seq TO swp_app_rw;
 
 CREATE OR REPLACE VIEW user_role_view AS
 SELECT
