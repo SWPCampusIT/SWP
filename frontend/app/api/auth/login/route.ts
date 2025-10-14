@@ -34,6 +34,7 @@ export async function POST(req: Request) {
     // Leere Antworten ignorieren
   }
 
+  // cookie in Browser setzen
   const setCookie = response.headers.get("set-cookie");
   const nextResponse = NextResponse.json(data, { status: response.status });
   if (setCookie) {

@@ -13,6 +13,7 @@ export default function Header() {
   const [isOpen, setIsOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+  const [authLoaded, setAuthLoaded] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
@@ -44,6 +45,10 @@ export default function Header() {
       } catch (error) {
         if (!cancelled) {
           setIsAuthenticated(false)
+        }
+      } finally {
+        if (!cancelled) {
+          setAuthLoaded(true)
         }
       }
     }
@@ -116,7 +121,9 @@ export default function Header() {
                   </Link>
                 ))}
                 <div className="flex flex-col gap-3 mt-6">
-                  {isAuthenticated ? (
+                  {!authLoaded ? (
+                    <div className="h-10 rounded-md bg-gray-200 animate-pulse" />
+                  ) : isAuthenticated ? (
                     <Button
                       className="w-full bg-blue-600 hover:bg-blue-700"
                       onClick={handleLogout}
@@ -157,7 +164,9 @@ export default function Header() {
           ))}
         </nav>
         <div className="hidden md:flex items-center gap-3">
-          {isAuthenticated ? (
+          {!authLoaded ? (
+            <div className="h-10 w-32 rounded-md bg-gray-200 animate-pulse" />
+          ) : isAuthenticated ? (
             <Button
               variant="ghost"
               className="font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50"
