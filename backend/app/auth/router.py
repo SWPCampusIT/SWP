@@ -5,21 +5,29 @@ from pathlib import Path
 from typing import Tuple
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response, status
 from passlib.context import CryptContext
 from requests import RequestException
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_session
-from backend.db.models import ProfessorValidation, Role, User, UserRole, UserSession
+from backend.db.models import EmailVerification, ProfessorValidation, Role, User, UserRole, UserSession
 from backend.app.role_validation.professor_sync import sync_professor_table
 from backend.app.models import (
     LoginRequest,
     LoginResponse,
     MeResponse,
+    ResendConfirmationRequest,
     UserCreate,
     UserOut,
 )
+from backend.app.auth.email_confirmation import (
+    consume_email_verification,
+    create_email_verification,
+    is_email_confirmation_required,
+    replace_email_verification,
+)
+from backend.app.email.sender import send_email
 
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 if _ENV_PATH.exists():
@@ -29,6 +37,8 @@ SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL", "7200"))
 SESSION_COOKIE_NAME = os.getenv("SESSION_COOKIE_NAME", "session_id")
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "true").lower() == "true"
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "strict")
+EMAIL_CONFIRMATION_URL = os.getenv("EMAIL_CONFIRMATION_URL", "http://localhost:3000/confirm-email")
+EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
 
 router = APIRouter()
 
@@ -96,20 +106,59 @@ def get_default_role(email: str, db: Session) -> Role:
     return role
 
 
+def _build_confirmation_link(token: str) -> str:
+    separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
+    return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
+
+
+def _queue_confirmation_email(background_tasks: BackgroundTasks, user: User, verification: EmailVerification) -> None:
+    confirm_link = _build_confirmation_link(verification.token)
+    subject = "Bitte bestaetige deine E-Mail-Adresse"
+
+    text_body = (
+        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
+        f"bitte bestaetige deine E-Mail-Adresse für CampusSpace, indem du auf folgenden Link klickst:\n"
+        f"{confirm_link}\n\n"
+        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
+        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+    )
+    html_body = f"""
+        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
+        <p>bitte bestätige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
+        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestätigen</a></p>
+        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
+        <p>Viele Grüße<br>{EMAIL_SENDER_NAME}</p>
+    """.strip()
+
+    background_tasks.add_task(
+        send_email,
+        subject=subject,
+        to_address=user.email,
+        html_body=html_body,
+        text_body=text_body,
+    )
+
+
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register_user(payload: UserCreate, db: Session = Depends(get_session)):
+def register_user(
+    payload: UserCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_session),
+):
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "E-Mail ist bereits registriert.")
 
+    #Rollen-Validierung für Prof. und Dozenten
     is_professor_email = payload.email.endswith("@hs-bochum.de")
     if is_professor_email:
         try:
+            #Offiziele Mitarbeiter-Daten der HSBO werden von der Webseite in die Tb: prof_vallidierung gezogen, für die Validierung
             sync_professor_table(db)
         except RequestException as exc:
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
-                f"Professorenliste konnte nicht geladen werden ({exc.__class__.__name__}). Bitte spaeter erneut versuchen.",
+                f"Professorenliste/Validierung konnte nicht geladen werden ({exc.__class__.__name__}). Bitte spaeter erneut versuchen.",
             )
         except RuntimeError as exc:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc))
@@ -121,19 +170,29 @@ def register_user(payload: UserCreate, db: Session = Depends(get_session)):
                 "E-Mail-Adresse gehoert laut Hochschuladressbuch zu keinem Professor. Registrierung abgebrochen.",
             )
 
+    #Falls Email-Bestätigung nötig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
+    confirmation_required = is_email_confirmation_required()
+
     user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
         first_name=payload.first_name,
         last_name=payload.last_name,
+        is_active=not confirmation_required,
     )
     db.add(user)
     db.flush()
 
     default_role = get_default_role(payload.email, db)
     db.add(UserRole(user_id=user.id, role_id=default_role.id))
+
     db.commit()
     db.refresh(user)
+
+    if confirmation_required:
+        verification = create_email_verification(db, user)
+        _queue_confirmation_email(background_tasks, user, verification)
+
     return UserOut.from_orm_user(user)
 
 
@@ -142,6 +201,18 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_s
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-Mail oder Passwort ist falsch.")
+
+    if user.is_banned:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Dein Konto wurde deaktiviert. Bitte kontaktiere die Verwaltung.",
+        )
+
+    if is_email_confirmation_required() and not user.is_active:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "E-Mail-Adresse wurde noch nicht bestätigt.",
+        )
 
     session_entry = create_session(db, user.id)
     response.set_cookie(
@@ -183,4 +254,54 @@ def logout(
         samesite=SESSION_COOKIE_SAMESITE,
     )
     return {"success": True}
+
+
+@router.get("/confirm-email")
+def confirm_email(token: str, db: Session = Depends(get_session)):
+    user = consume_email_verification(db, token)
+    if not user:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Bestätigungslink ist ungültig oder abgelaufen.",
+        )
+    return {"message": "E-Mail erfolgreich bestätigt. Du kannst dich jetzt anmelden."}
+
+
+@router.post("/resend-confirmation")
+def resend_confirmation(
+    payload: ResendConfirmationRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_session),
+):
+    user = db.query(User).filter(User.email == payload.email).first()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "E-Mail-Adresse wurde nicht gefunden.")
+
+    if user.is_banned:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Konto ist gesperrt. Bitte kontaktiere die Verwaltung.",
+        )
+
+    if not is_email_confirmation_required():
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "E-Mail-Bestätigung ist aktuell nicht erforderlich.",
+        )
+
+    if user.is_active:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "E-Mail-Adresse ist bereits bestätigt.",
+        )
+
+    try:
+        verification = replace_email_verification(db, user)
+    except RuntimeError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
+
+    _queue_confirmation_email(background_tasks, user, verification)
+
+    return {"message": "Bestätigungs-E-Mail wurde erneut gesendet."}
+
 

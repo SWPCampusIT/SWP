@@ -13,6 +13,8 @@ import { useToast } from "@/components/ui/use-toast"
 
 export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState<string>("")
+  const [canResend, setCanResend] = useState(false)
   const router = useRouter()
   const { toast } = useToast()
 
@@ -24,6 +26,7 @@ export default function LoginPage() {
     const email = formData.get("email")?.toString().trim() ?? ""
     const password = formData.get("password")?.toString() ?? ""
 
+    setPendingEmail(email)
     if (!email || !password) {
       toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
       return
@@ -52,11 +55,29 @@ export default function LoginPage() {
       if (!response.ok) {
         const message =
           (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
-        toast({
-          variant: "destructive",
-          title: "Anmeldung fehlgeschlagen",
-          description: message ?? "Bitte überprüfe deine Eingaben und versuche es erneut.",
-        })
+        const fallback = "Bitte überprüfe deine Eingaben und versuche es erneut."
+        setCanResend(false)
+
+        if (response.status === 403 && message?.toLowerCase().includes("bestätigt")) {
+          setCanResend(true)
+          toast({
+            title: "E-Mail noch nicht bestätigt",
+            description: "Bitte bestätige deine E-Mail-Adresse über den Link in deinem Postfach.",
+            variant: "destructive",
+          })
+        } else if (response.status === 403 && message?.toLowerCase().includes("deaktiviert")) {
+          toast({
+            variant: "destructive",
+            title: "Konto gesperrt",
+            description: message ?? fallback,
+          })
+        } else {
+          toast({
+            variant: "destructive",
+            title: "Anmeldung fehlgeschlagen",
+            description: message ?? fallback,
+          })
+        }
         return
       }
 
@@ -71,6 +92,43 @@ export default function LoginPage() {
       })
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleResend = async () => {
+    if (!pendingEmail) {
+      toast({ variant: "destructive", title: "Bitte gib zuerst deine E-Mail an." })
+      return
+    }
+
+    try {
+      const response = await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: pendingEmail }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const message = (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
+        toast({
+          variant: "destructive",
+          title: "Senden fehlgeschlagen",
+          description: message ?? "Bitte versuche es später erneut.",
+        })
+        return
+      }
+
+      toast({
+        title: "Link erneut gesendet",
+        description: "Bitte prüfe dein Postfach.",
+      })
+      setCanResend(false)
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Server nicht erreichbar",
+        description: "Versuche es später erneut.",
+      })
     }
   }
 
@@ -91,6 +149,7 @@ export default function LoginPage() {
                 name="email"
                 type="email"
                 placeholder="z.B. max.muster@stud.hs-bochum.de"
+                onChange={(event) => setPendingEmail(event.target.value)}
                 required
               />
             </div>
@@ -106,6 +165,11 @@ export default function LoginPage() {
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
               {isLoading ? "Anmeldung läuft..." : "Anmelden"}
             </Button>
+            {canResend && (
+              <Button type="button" variant="outline" className="w-full" onClick={handleResend}>
+                Bestätigungslink erneut senden
+              </Button>
+            )}
           </form>
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">

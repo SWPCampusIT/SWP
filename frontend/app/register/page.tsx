@@ -81,8 +81,8 @@ export default function RegisterPage() {
       // Erfolgsfall: Formular leeren und weiter zum Login
       form.reset()
       toast({
-        title: "Registrierung erfolgreich",
-        description: "Du kannst dich nun anmelden.",
+        title: "Bestätigung erforderlich",
+        description: "Wir haben dir einen Bestätigungslink geschickt. Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.",
       })
       router.push("/login")
     } catch (error) {

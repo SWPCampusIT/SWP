@@ -12,11 +12,17 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     first_name = Column(String(100))
     last_name = Column(String(100))
-    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    is_active = Column(Boolean, nullable=False, server_default=text("FALSE"))
+    is_banned = Column(Boolean, nullable=False, server_default=text("FALSE"))
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
     roles = relationship("Role", secondary="user_roles", back_populates="users", lazy="joined")
+    email_verifications = relationship(
+        "EmailVerification",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 class Role(Base):
     __tablename__ = "roles"
@@ -53,3 +59,16 @@ class ProfessorValidation(Base):
     title = Column(String(255))
     source_url = Column(String(512), nullable=False)
     scraped_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class EmailVerification(Base):
+    __tablename__ = "email_verifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token = Column(String(128), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True))
+
+    user = relationship("User", back_populates="email_verifications")

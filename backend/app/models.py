@@ -49,3 +49,6 @@ class MeResponse(BaseModel):
     id: int
     email: EmailStr
     roles: List[str]
+
+class ResendConfirmationRequest(BaseModel):
+    email: EmailStr
