@@ -7,7 +7,7 @@ email-validator
 asyncpg
 passlib[bcrypt]==1.7.4
 python-multipart
-bcrypt==4.3.0
+bcrypt==4.0.1
 python-dotenv
 requests
 beautifulsoup4
