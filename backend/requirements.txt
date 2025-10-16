@@ -5,7 +5,7 @@ psycopg2-binary
 pydantic
 email-validator
 asyncpg
-passlib[bcrypt]
+passlib[bcrypt]==1.7.4
 python-multipart
 bcrypt==4.3.0
 python-dotenv
