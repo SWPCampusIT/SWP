@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS public.roles (
 INSERT INTO public.roles (name, description) VALUES
     ('student', 'Standardrechte fuer Studierende'),
     ('faculty', 'Dozierendenrechte'),
-    ('admin', 'Administrationsrechte')
+    ('admin', 'Administrationsrechte'),
+    ('prof', 'Professorenrechte')
 ON CONFLICT (name) DO NOTHING;
 
 -- Zuordnung User <-> Rollen

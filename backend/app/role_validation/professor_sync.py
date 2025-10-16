@@ -70,10 +70,10 @@ def fetch_professor_records() -> Iterable[ProfessorRecord]:
         text_source = container.get_text(" ", strip=True) if container else mail_link.get_text(" ", strip=True)
         full_name, academic_title, name_block = _extract_person_details(container)
 
-        text_for_filter = " ".join(part for part in (name_block, text_source) if part).lower()
-        if "prof" not in text_for_filter:
+        #text_for_filter = " ".join(part for part in (name_block, text_source) if part).lower()
+        #if "prof" not in text_for_filter:
             # Es handelt sich vermutlich nicht um einen Professur-Eintrag.
-            continue
+            #continue
 
         if not full_name:
             local_part = email.split("@", 1)[0]

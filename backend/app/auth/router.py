@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response, status
 from passlib.context import CryptContext
 from requests import RequestException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_session
@@ -95,15 +96,46 @@ def require_session(
     return session_row.id, user
 
 
-def get_default_role(email: str, db: Session) -> Role:
-    role_name = "student" if email.endswith("@stud.hs-bochum.de") else "faculty"
+def get_default_role(email: str, db: Session, prof_entry: ProfessorValidation | None = None) -> Role:
+    if email.endswith("@stud.hs-bochum.de"):
+        return _get_or_create_role(db, "student", "Studierendenrechte")
+
+    if email.endswith("@hs-bochum.de"):
+        role_name = "prof" if prof_entry and _is_professor_title(prof_entry.title) else "faculty"
+        description = "Professorenrechte" if role_name == "prof" else "Dozierendenrechte"
+        return _get_or_create_role(db, role_name, description)
+
+    # Fallback: aktuell werden nur HSBO-Domains unterstuetzt, aber falls weitere Domains zugelassen werden,
+    # erhaelt der Nutzer vorerst die allgemeine Dozierendenrolle.
+    #return _get_or_create_role(db, "faculty", "Dozierendenrechte")
+
+
+def _get_or_create_role(db: Session, role_name: str, description: str | None = None) -> Role:
     role = db.query(Role).filter(Role.name == role_name).first()
-    if not role:
+    if role:
+        return role
+
+    role = Role(name=role_name, description=description)
+    db.add(role)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        role = db.query(Role).filter(Role.name == role_name).first()
+        if role:
+            return role
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
-            f"Default-Rolle '{role_name}' nicht gefunden. Bitte Rollen-Tabelle pruefen.",
+            f"Rolle '{role_name}' konnte nicht angelegt werden. Bitte Rollen-Tabelle pruefen.",
         )
+
     return role
+
+
+def _is_professor_title(title: str | None) -> bool:
+    if not title:
+        return False
+    return "prof" in title.lower()
 
 
 def _build_confirmation_link(token: str) -> str:
@@ -149,11 +181,12 @@ def register_user(
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "E-Mail ist bereits registriert.")
 
-    #Rollen-Validierung für Prof. und Dozenten
+    # Rollen-Validierung fuer Professorinnen und Professoren sowie Lehrende
     is_professor_email = payload.email.endswith("@hs-bochum.de")
+    prof_entry: ProfessorValidation | None = None
     if is_professor_email:
         try:
-            #Offiziele Mitarbeiter-Daten der HSBO werden von der Webseite in die Tb: prof_vallidierung gezogen, für die Validierung
+            # Offizielle Mitarbeiter-Daten der HSBO werden von der Webseite in die Tb: prof_vallidierung gezogen, fuer die Validierung
             sync_professor_table(db)
         except RequestException as exc:
             raise HTTPException(
@@ -170,7 +203,9 @@ def register_user(
                 "E-Mail-Adresse gehoert laut Hochschuladressbuch zu keinem Professor. Registrierung abgebrochen.",
             )
 
-    #Falls Email-Bestätigung nötig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
+    default_role = get_default_role(payload.email, db, prof_entry)
+
+    # Falls Email-Bestaetigung noetig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
     confirmation_required = is_email_confirmation_required()
 
     user = User(
@@ -183,7 +218,6 @@ def register_user(
     db.add(user)
     db.flush()
 
-    default_role = get_default_role(payload.email, db)
     db.add(UserRole(user_id=user.id, role_id=default_role.id))
 
     db.commit()
