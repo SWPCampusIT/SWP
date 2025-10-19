@@ -52,3 +52,10 @@ class MeResponse(BaseModel):
 
 class ResendConfirmationRequest(BaseModel):
     email: EmailStr
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
