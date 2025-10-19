@@ -30,6 +30,11 @@ $backendPath  = Join-Path $repoRoot "backend"
 $frontendPath = Join-Path $repoRoot "frontend"
 $venvPath     = Join-Path $backendPath ".venv"
 $pythonExe    = Join-Path $venvPath "Scripts\python.exe"
+$toolsPath    = Join-Path $repoRoot "tools"
+$mailpitDir   = Join-Path $toolsPath "mailpit"
+$mailpitExe   = Join-Path $mailpitDir "mailpit.exe"
+$mailpitZip   = Join-Path $toolsPath "mailpit.zip"
+$mailpitUrl   = "https://github.com/axllent/mailpit/releases/download/v1.27.10/mailpit-windows-amd64.zip"
 
 function Load-DotEnv($path) {
     if (-not (Test-Path $path)) { return }
@@ -106,6 +111,38 @@ if (-not $SkipInstall) {
     }
 }
 
+if (-not (Get-Process -Name mailpit -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path $mailpitExe)) {
+        Write-Host "Mailpit nicht gefunden - lade $mailpitUrl ..." -ForegroundColor Yellow
+        if (-not (Test-Path $toolsPath)) { New-Item -ItemType Directory -Path $toolsPath | Out-Null }
+        if (-not (Test-Path $mailpitDir)) { New-Item -ItemType Directory -Path $mailpitDir | Out-Null }
+        try {
+            Invoke-WebRequest -Uri $mailpitUrl -OutFile $mailpitZip -UseBasicParsing
+            Expand-Archive -Path $mailpitZip -DestinationPath $mailpitDir -Force
+            if (-not (Test-Path $mailpitExe)) {
+                $extractedExe = Get-ChildItem -Path $mailpitDir -Filter "mailpit.exe" -Recurse | Select-Object -First 1
+                if ($extractedExe) {
+                    Move-Item -Path $extractedExe.FullName -Destination $mailpitExe -Force
+                }
+            }
+        } catch {
+            Write-Host "Mailpit konnte nicht heruntergeladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
+        } finally {
+            if (Test-Path $mailpitZip) { Remove-Item $mailpitZip -Force }
+        }
+    }
+
+    if (Test-Path $mailpitExe) {
+        Write-Host "Starte Mailpit (SMTP:1025, HTTP:8025)..." -ForegroundColor Cyan
+        $mailpitCommand = "Push-Location `"$mailpitDir`"; & `"$mailpitExe`" --listen 0.0.0.0:8025 --smtp 0.0.0.0:1025"
+        Start-Process powershell -ArgumentList "-NoExit", "-Command", $mailpitCommand
+    } else {
+        Write-Host "Mailpit konnte nicht gestartet werden. Bitte manuell installieren." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "Mailpit laeuft bereits." -ForegroundColor Green
+}
+
 Write-Host "Starte Backend (uvicorn)..." -ForegroundColor Cyan
 $backendCommand = "Push-Location `"$repoRoot`"; & `"$pythonExe`" -m uvicorn backend.app.main:app --reload --port 8000; Pop-Location"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $backendCommand
@@ -115,10 +152,3 @@ $frontendCommand = "cd `"$frontendPath`"; npm run dev"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $frontendCommand
 
 Write-Host "Backend und Frontend laufen nun in separaten PowerShell-Fenstern." -ForegroundColor Green
-
-
-
-
-
-
-

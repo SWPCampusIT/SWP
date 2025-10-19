@@ -9,6 +9,9 @@ node_modules/
 .next/
 out/
 
+#tools (mailpit)
+tools/
+
 # Env files
 #.env
 #.env.local
