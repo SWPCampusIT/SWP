@@ -11,7 +11,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/ui/use-toast"
 
-//von Eyad am 14.10.25 bearbeitet
 // Helper to check login status (client-side, uses localStorage/session or a simple API call)
 async function checkIsLoggedIn(): Promise<boolean> {
   try {
@@ -26,32 +25,21 @@ async function checkIsLoggedIn(): Promise<boolean> {
   }
 }
 
-// Zusatz: Setze globalen Login-Status in localStorage (damit z.B. Topbar/Sidebar weiß, ob angemeldet)
-// und einen einfachen Event, um auf allen Seiten automatisch reagieren zu können.
-function setGloballyLoggedIn(loggedIn: boolean) {
-  if (typeof window !== "undefined") {
-    localStorage.setItem("isLoggedIn", loggedIn ? "1" : "0")
-    window.dispatchEvent(new Event("login-status-changed"))
-  }
-}
-
 export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState<string>("")
+  const [canResend, setCanResend] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState<null | boolean>(null)
   const router = useRouter()
   const { toast } = useToast()
 
-  //von Eyad am 14.10.25 bearbeitet
+  // Check login state at mount
   useEffect(() => {
-    // Check login state once at mount
     let unmounted = false
     checkIsLoggedIn().then((loggedIn) => {
       if (!unmounted) {
         setIsLoggedIn(loggedIn)
-        setGloballyLoggedIn(loggedIn)
       }
-      // If already logged in, redirect to homepage (optional)
-      // if (loggedIn) router.replace("/")
     })
     return () => { unmounted = true }
   }, [])
@@ -64,6 +52,7 @@ export default function LoginPage() {
     const email = formData.get("email")?.toString().trim() ?? ""
     const password = formData.get("password")?.toString() ?? ""
 
+    setPendingEmail(email)
     if (!email || !password) {
       toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
       return
@@ -92,11 +81,29 @@ export default function LoginPage() {
       if (!response.ok) {
         const message =
           (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
-        toast({
-          variant: "destructive",
-          title: "Anmeldung fehlgeschlagen",
-          description: message ?? "Bitte überprüfe deine Eingaben und versuche es erneut.",
-        })
+        const fallback = "Bitte überprüfe deine Eingaben und versuche es erneut."
+        setCanResend(false)
+
+        if (response.status === 403 && message?.toLowerCase().includes("bestätigt")) {
+          setCanResend(true)
+          toast({
+            title: "E-Mail noch nicht bestätigt",
+            description: "Bitte bestätige deine E-Mail-Adresse über den Link in deinem Postfach.",
+            variant: "destructive",
+          })
+        } else if (response.status === 403 && message?.toLowerCase().includes("deaktiviert")) {
+          toast({
+            variant: "destructive",
+            title: "Konto gesperrt",
+            description: message ?? fallback,
+          })
+        } else {
+          toast({
+            variant: "destructive",
+            title: "Anmeldung fehlgeschlagen",
+            description: message ?? fallback,
+          })
+        }
         return
       }
 
@@ -114,13 +121,49 @@ export default function LoginPage() {
     }
   }
 
-  //von Eyad am 14.10.25 bearbeitet
+  const handleResend = async () => {
+    if (!pendingEmail) {
+      toast({ variant: "destructive", title: "Bitte gib zuerst deine E-Mail an." })
+      return
+    }
+
+    try {
+      const response = await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: pendingEmail }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const message = (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
+        toast({
+          variant: "destructive",
+          title: "Senden fehlgeschlagen",
+          description: message ?? "Bitte versuche es später erneut.",
+        })
+        return
+      }
+
+      toast({
+        title: "Link erneut gesendet",
+        description: "Bitte prüfe dein Postfach.",
+      })
+      setCanResend(false)
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Server nicht erreichbar",
+        description: "Versuche es später erneut.",
+      })
+    }
+  }
+
   // Zeige nichts, während Login-Status abgefragt wird
   if (isLoggedIn === null) {
     return null
   }
 
-  // Wenn schon eingeloggt, Hinweis anzeigen und KEIN Login-Formular anzeigen (Button mitten auf Seite)
+  // Wenn schon eingeloggt, Hinweis anzeigen und KEIN Login-Formular anzeigen
   if (isLoggedIn) {
     return (
       <div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-4rem)] py-8">
@@ -156,6 +199,7 @@ export default function LoginPage() {
                 name="email"
                 type="email"
                 placeholder="z.B. max.muster@stud.hs-bochum.de"
+                onChange={(event) => setPendingEmail(event.target.value)}
                 required
               />
             </div>
@@ -171,6 +215,11 @@ export default function LoginPage() {
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
               {isLoading ? "Anmeldung läuft..." : "Anmelden"}
             </Button>
+            {canResend && (
+              <Button type="button" variant="outline" className="w-full" onClick={handleResend}>
+                Bestätigungslink erneut senden
+              </Button>
+            )}
           </form>
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
