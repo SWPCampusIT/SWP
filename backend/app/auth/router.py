@@ -45,13 +45,24 @@ router = APIRouter()
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-
 def hash_password(raw: str) -> str:
     return _pwd_context.hash(raw)
 
 
 def verify_password(raw: str, hashed: str) -> bool:
     return _pwd_context.verify(raw, hashed)
+
+
+def consume_active_sessions(db: Session, user_id: int) -> int:
+    deleted = 0
+    existing_sessions = db.query(UserSession).filter(UserSession.user_id == user_id).all()
+    for session in existing_sessions:
+        db.delete(session)
+        deleted += 1
+
+    if deleted:
+        db.commit()
+    return deleted
 
 
 def create_session(db: Session, user_id: int) -> UserSession:
@@ -72,13 +83,16 @@ def require_session(
     session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_session),
 ) -> Tuple[str, User]:
+    #Falls User Funktionalitäten nutzen möchte, die eine Session erfordern
     if not session_id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht eingeloggt.")
 
+    #Ungültige Session
     session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
     if not session_row:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ungueltig.")
 
+    #Session abgelaufen?
     now = datetime.now(timezone.utc)
     if session_row.expires_at <= now:
         db.delete(session_row)
@@ -86,11 +100,21 @@ def require_session(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session abgelaufen.")
 
     user = db.query(User).filter(User.id == session_row.user_id).first()
+    #Prüfung => User vorahanden?
     if not user:
         db.delete(session_row)
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nutzer existiert nicht mehr.")
+    
+    #Prüfung => User gebannt?
+    if user.is_banned:
+        consume_active_sessions(db, user.id)
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Dein Konto wurde deaktiviert. Bitte kontaktiere die Verwaltung.",
+        )
 
+    #Neuen Zeitstempel setzen
     session_row.last_seen = now
     db.commit()
     return session_row.id, user
@@ -248,6 +272,10 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_s
             "E-Mail-Adresse wurde noch nicht bestätigt.",
         )
 
+    #Bei mehrfacher Anmeldung alte Sessions löschen, bevor eine neue Session geöffent wird
+    consume_active_sessions(db, user.id)
+
+    #Session anlegen
     session_entry = create_session(db, user.id)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
