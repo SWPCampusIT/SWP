@@ -36,6 +36,15 @@ export default function RegisterPage() {
       toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
       return
     }
+    //Mindestlänge des Passworts
+    /*  if (password.length < 8) {
+      toast({
+        variant: "destructive",
+        title: "Passwort zu kurz",
+        description: "Das Passwort muss mindestens 8 Zeichen haben.",
+      })
+      return
+    }*/
 
     // Passwörter müssen übereinstimmen
     if (password !== confirmPassword) {
