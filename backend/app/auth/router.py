@@ -420,6 +420,8 @@ def forgot_password(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
 ):
+    
+    # Es wird keine Fehlemeldung ausgegeben, sondern nur die Meldung, dass die Mail verschickt wurde
     user = db.query(User).filter(User.email == payload.email).first()
     if not user:
         return {"success": True}
