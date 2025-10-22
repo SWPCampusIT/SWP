@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -172,6 +173,38 @@ def _is_professor_title(title: str | None) -> bool:
     return "prof" in title.lower()
 
 
+def _split_full_name(full_name: str | None) -> Tuple[str | None, str | None]:
+    if not full_name:
+        return None, None
+    parts = [part for part in full_name.strip().split() if part]
+    if not parts:
+        return None, None
+    first = parts[0]
+    last = " ".join(parts[1:]) or None
+    return first, last
+
+
+def _infer_names_from_email(email: str) -> Tuple[str | None, str | None]:
+    local_part = email.split("@", 1)[0]
+    if not local_part:
+        return None, None
+
+    normalized = local_part.replace(".", " ").replace("_", " ")
+    normalized = re.sub(r"\d+", " ", normalized)
+    normalized = " ".join(normalized.split())
+    if not normalized:
+        return None, None
+
+    full_name = normalized.title()
+    parts = full_name.split()
+    if not parts:
+        return None, None
+
+    first = parts[0]
+    last = " ".join(parts[1:]) or None
+    return first, last
+
+
 def _build_confirmation_link(token: str) -> str:
     separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
     return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
@@ -280,11 +313,28 @@ def register_user(
     # Falls Email-Bestaetigung noetig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
     confirmation_required = is_email_confirmation_required()
 
+    provided_first = (payload.first_name or "").strip() or None
+    provided_last = (payload.last_name or "").strip() or None
+
+    inferred_first: str | None = None
+    inferred_last: str | None = None
+
+    if prof_entry:
+        inferred_first, inferred_last = _split_full_name(prof_entry.full_name)
+
+    if not inferred_first or not inferred_last:
+        email_first, email_last = _infer_names_from_email(payload.email)
+        inferred_first = inferred_first or email_first
+        inferred_last = inferred_last or email_last
+
+    first_name = provided_first or inferred_first
+    last_name = provided_last or inferred_last
+
     user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
-        first_name=payload.first_name,
-        last_name=payload.last_name,
+        first_name=first_name,
+        last_name=last_name,
         is_active=not confirmation_required,
     )
     db.add(user)

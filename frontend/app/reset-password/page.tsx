@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/components/ui/use-toast"
+import { validatePassword } from "@/lib/password-policy"
 
 export default function ResetPasswordPage() {
   const searchParams = useSearchParams()
@@ -42,6 +43,16 @@ export default function ResetPasswordPage() {
 
     if (newPassword !== confirmPassword) {
       toast({ variant: "destructive", title: "Passwoerter stimmen nicht ueberein." })
+      return
+    }
+
+    const passwordError = validatePassword(newPassword)
+    if (passwordError) {
+      toast({
+        variant: "destructive",
+        title: "Passwort entspricht nicht den Anforderungen",
+        description: passwordError,
+      })
       return
     }
 

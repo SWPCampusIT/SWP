@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/ui/use-toast"
+import { validatePassword } from "@/lib/password-policy"
 
 export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
@@ -36,15 +37,16 @@ export default function RegisterPage() {
       toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
       return
     }
-    //Mindestlänge des Passworts
-    /*  if (password.length < 8) {
+
+    const passwordError = validatePassword(password)
+    if (passwordError) {
       toast({
         variant: "destructive",
-        title: "Passwort zu kurz",
-        description: "Das Passwort muss mindestens 8 Zeichen haben.",
+        title: "Passwort entspricht nicht den Anforderungen",
+        description: passwordError,
       })
       return
-    }*/
+    }
 
     // Passwörter müssen übereinstimmen
     if (password !== confirmPassword) {
