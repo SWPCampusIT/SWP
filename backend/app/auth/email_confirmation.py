@@ -96,4 +96,4 @@ def consume_email_verification(db: Session, token: str) -> Optional[User]:
     user.failed_login_attempts = 0
     db.delete(verification)
     db.commit()
-    return use
+    return user
