@@ -119,10 +119,6 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 
 
 - pycache in gitignore korrekt hinzufügen
-
-- Neue Aufgabe: Dynamische Statistik-Anzeige auf der Startseite
-    Ziel:
-    Die bisher statisch angezeigten Zahlen („500+ Räume“, „1.2k Nutzer“, „98 % Zufriedenheit“, „24/7“) sollen automatisch aus der Datenbank geladen werden.
     
 -------------------------------------------------------------------------
 

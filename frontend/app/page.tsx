@@ -1,56 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import Image from "next/image";
-import Link from "next/link";
-import { BookOpen, Building2, Calendar, Clock, Users, ArrowRight } from "lucide-react";
-
-// Helper-Funktion für Login-Check
-async function checkIsLoggedIn(): Promise<boolean> {
-  try {
-    const response = await fetch("/api/auth/me", { credentials: "include" });
-    if (response.ok) {
-      const payload = await response.json();
-      return !!payload?.email;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import Image from "next/image"
+import Link from "next/link"
+import { BookOpen, Building2, Calendar, Clock, Users, ArrowRight } from "lucide-react"
 
 export default function Home() {
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
-
-  // Stats-State und UseEffect
-  const [stats, setStats] = useState<{
-    rooms: number | null;
-    users: number | null;
-    satisfaction: number | null;
-    availability: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    fetch("/api/stats")
-      .then((res) => res.json())
-      .then((data) => setStats(data))
-      .catch((err) => console.error("Fehler beim Laden der Stats:", err));
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    checkIsLoggedIn().then((loggedIn) => {
-      if (active) setIsLoggedIn(loggedIn);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (isLoggedIn === null) return null; // Ladezustand
-
   return (
     <div className="overflow-hidden">
       {/* Hero Section with gradient background */}
@@ -80,25 +36,14 @@ export default function Home() {
                 >
                   <Link href="/rooms">Räume finden</Link>
                 </Button>
-                {isLoggedIn ? (
-                  <Button
-                    disabled
-                    size="lg"
-                    variant="outline"
-                    className="rounded-xl text-lg px-8 py-6 border-2 cursor-default text-blue-600 bg-blue-50"
-                  >
-                    Bereits eingeloggt
-                  </Button>
-                ) : (
-                  <Button
-                    asChild
-                    size="lg"
-                    variant="outline"
-                    className="rounded-xl text-lg px-8 py-6 border-2 hover:bg-blue-50 transition-all"
-                  >
-                    <Link href="/login">Anmelden</Link>
-                  </Button>
-                )}
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="rounded-xl text-lg px-8 py-6 border-2 hover:bg-blue-50 transition-all"
+                >
+                  <Link href="/login">Anmelden</Link>
+                </Button>
               </div>
             </div>
             <div className="flex-1 flex justify-center items-center relative">
@@ -116,39 +61,25 @@ export default function Home() {
             </div>
           </div>
 
-          
-
-          {/* Optional: Ladezustand für die Statistiken */}
-          {!stats ? (
-            <p className="text-center text-gray-500 mt-8">Lade Statistiken...</p>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8 mt-20 bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-xl border border-gray-100">
-              <div className="text-center">
-                <p className="text-3xl md:text-4xl font-bold text-blue-600">
-                  {stats ? stats.rooms ?? "…" : "…"}
-                </p>
-                <p className="text-gray-600">Verfügbare Räume</p>
-              </div>
-              <div className="text-center">
-                <p className="text-3xl md:text-4xl font-bold text-blue-600">
-                  {stats ? stats.users ?? "…" : "…"}
-                </p>
-                <p className="text-gray-600">Aktive Nutzer</p>
-              </div>
-              <div className="text-center">
-                <p className="text-3xl md:text-4xl font-bold text-blue-600">
-                  {stats ? `${stats.satisfaction ?? 0}%` : "…"}
-                </p>
-                <p className="text-gray-600">Zufriedenheit</p>
-              </div>
-              <div className="text-center">
-                <p className="text-3xl md:text-4xl font-bold text-blue-600">
-                  {stats ? stats.availability ?? "…" : "…"}
-                </p>
-                <p className="text-gray-600">Verfügbarkeit</p>
-              </div>
+          {/* Stats */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8 mt-20 bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-xl border border-gray-100">
+            <div className="text-center">
+              <p className="text-3xl md:text-4xl font-bold text-blue-600">500+</p>
+              <p className="text-gray-600">Verfügbare Räume</p>
             </div>
-          )}
+            <div className="text-center">
+              <p className="text-3xl md:text-4xl font-bold text-blue-600">1.2k</p>
+              <p className="text-gray-600">Aktive Nutzer</p>
+            </div>
+            <div className="text-center">
+              <p className="text-3xl md:text-4xl font-bold text-blue-600">98%</p>
+              <p className="text-gray-600">Zufriedenheit</p>
+            </div>
+            <div className="text-center">
+              <p className="text-3xl md:text-4xl font-bold text-blue-600">24/7</p>
+              <p className="text-gray-600">Verfügbarkeit</p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -181,14 +112,6 @@ export default function Home() {
                     Keine Zeit verschwenden mit der Suche nach freien Räumen. CampusSpace zeigt dir sofort, welche Räume
                     verfügbar sind.
                   </p>
-                  <div className="mt-6">
-                    <Link
-                      href="/rooms"
-                      className="inline-block px-6 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 transition-colors duration-200"
-                    >
-                      Räume finden
-                    </Link>
-                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -208,14 +131,6 @@ export default function Home() {
                   <p className="text-gray-600">
                     Beamer, HDMI-Anschlüsse, Sitzplätze – erfahre alles über die Ausstattung, bevor du den Raum buchst.
                   </p>
-                  <div className="mt-6">
-                    <Link
-                      href="/bookings"
-                      className="inline-block px-6 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 transition-colors duration-200"
-                    >
-                      Zu Meine Buchungen
-                    </Link>
-                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -233,14 +148,6 @@ export default function Home() {
                   <p className="text-gray-600">
                     Plane gemeinsame Lernzeiten und erlaube anderen Studierenden, deiner Lerngruppe beizutreten.
                   </p>
-                  <div className="mt-6">
-                    <Link
-                      href="/study-groups"
-                      className="inline-block px-6 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 transition-colors duration-200"
-                    >
-                      Zu den Lerngruppen
-                    </Link>
-                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -366,21 +273,12 @@ export default function Home() {
                   </ul>
                 </CardContent>
                 <CardFooter>
-                  {isLoggedIn ? (
-                    <Button
-                      disabled
-                      className="w-full bg-blue-100 text-blue-600 rounded-xl py-6 text-lg shadow-lg cursor-default"
-                    >
-                      Bereits eingeloggt
-                    </Button>
-                  ) : (
-                    <Button
-                      asChild
-                      className="w-full bg-blue-600 hover:bg-blue-700 rounded-xl py-6 text-lg shadow-lg shadow-blue-200 transition-all hover:translate-y-[-2px]"
-                    >
-                      <Link href="/register?role=student">Als Student:in registrieren</Link>
-                    </Button>
-                  )}
+                  <Button
+                    asChild
+                    className="w-full bg-blue-600 hover:bg-blue-700 rounded-xl py-6 text-lg shadow-lg shadow-blue-200 transition-all hover:translate-y-[-2px]"
+                  >
+                    <Link href="/student-signup">Als Student:in registrieren</Link>
+                  </Button>
                 </CardFooter>
               </Card>
             </div>
@@ -425,24 +323,105 @@ export default function Home() {
                   </ul>
                 </CardContent>
                 <CardFooter>
-                  {isLoggedIn ? (
-                    <Button
-                      disabled
-                      className="w-full bg-blue-100 text-blue-600 rounded-xl py-6 text-lg shadow-lg cursor-default"
-                    >
-                      Bereits eingeloggt
-                    </Button>
-                  ) : (
-                    <Button
-                      asChild
-                      className="w-full bg-blue-600 hover:bg-blue-700 rounded-xl py-6 text-lg shadow-lg shadow-blue-200 transition-all hover:translate-y-[-2px]"
-                    >
-                      <Link href="/register?role=faculty">Als Lehrende:r registrieren</Link>
-                    </Button>
-                  )}
+                  <Button
+                    asChild
+                    className="w-full bg-blue-600 hover:bg-blue-700 rounded-xl py-6 text-lg shadow-lg shadow-blue-200 transition-all hover:translate-y-[-2px]"
+                  >
+                    <Link href="/faculty-signup">Als Lehrende:r registrieren</Link>
+                  </Button>
                 </CardFooter>
               </Card>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Testimonials section */}
+      <section className="py-20 md:py-32 bg-gradient-to-br from-blue-50 via-white to-blue-50 relative overflow-hidden">
+        <div className="absolute inset-0 bg-grid-pattern opacity-[0.2] pointer-events-none"></div>
+        <div className="container mx-auto px-4 relative">
+          <div className="text-center max-w-3xl mx-auto mb-16">
+            <h2 className="text-3xl md:text-5xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-blue-500">
+              Was unsere Nutzer sagen
+            </h2>
+            <p className="text-xl text-gray-600">Erfahrungen von Studierenden und Lehrenden mit CampusSpace</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <Card className="overflow-hidden border-0 shadow-xl bg-white">
+              <CardContent className="p-8">
+                <div className="flex items-center gap-2 mb-4">
+                  {[...Array(5)].map((_, i) => (
+                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                    </svg>
+                  ))}
+                </div>
+                <p className="text-gray-600 mb-6">
+                  "CampusSpace hat mir so viel Zeit gespart! Früher musste ich durch die ganze Uni laufen, um einen
+                  freien Raum zu finden. Jetzt sehe ich auf einen Blick, wo ich lernen kann."
+                </p>
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                    <span className="text-blue-600 font-bold">LM</span>
+                  </div>
+                  <div>
+                    <p className="font-semibold">Lisa Müller</p>
+                    <p className="text-sm text-gray-500">Informatik, 4. Semester</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="overflow-hidden border-0 shadow-xl bg-white md:translate-y-8">
+              <CardContent className="p-8">
+                <div className="flex items-center gap-2 mb-4">
+                  {[...Array(5)].map((_, i) => (
+                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                    </svg>
+                  ))}
+                </div>
+                <p className="text-gray-600 mb-6">
+                  "Als Professor schätze ich die einfache Raumplanung sehr. Die Übersicht über die Ausstattung hilft
+                  mir, den richtigen Raum für meine Vorlesungen zu finden."
+                </p>
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                    <span className="text-blue-600 font-bold">TS</span>
+                  </div>
+                  <div>
+                    <p className="font-semibold">Prof. Dr. Thomas Schmidt</p>
+                    <p className="text-sm text-gray-500">Fakultät für Elektrotechnik</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="overflow-hidden border-0 shadow-xl bg-white">
+              <CardContent className="p-8">
+                <div className="flex items-center gap-2 mb-4">
+                  {[...Array(5)].map((_, i) => (
+                    <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                    </svg>
+                  ))}
+                </div>
+                <p className="text-gray-600 mb-6">
+                  "Die Lerngruppen-Funktion ist genial! Ich habe so viele neue Leute kennengelernt und wir motivieren
+                  uns gegenseitig beim Lernen."
+                </p>
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                    <span className="text-blue-600 font-bold">MK</span>
+                  </div>
+                  <div>
+                    <p className="font-semibold">Max Krause</p>
+                    <p className="text-sm text-gray-500">Maschinenbau, 6. Semester</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </section>
@@ -462,28 +441,18 @@ export default function Home() {
               Registriere dich jetzt und entdecke alle Vorteile von CampusSpace.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              {isLoggedIn ? (
-                <Button
-                  disabled
-                  size="lg"
-                  variant="outline"
-                  className="rounded-xl text-lg px-8 py-6 border-2 cursor-default text-white bg-blue-500 border-white/50"
-                >
-                  Bereits eingeloggt
-                </Button>
-              ) : (
-                <Button
-                  asChild
-                  size="lg"
-                  className="bg-white text-blue-600 hover:bg-blue-50 rounded-xl text-lg px-8 py-6 shadow-lg transition-all hover:translate-y-[-2px]"
-                >
-                  <Link href="/register">Jetzt registrieren</Link>
-                </Button>
-              )}
               <Button
                 asChild
                 size="lg"
                 className="bg-white text-blue-600 hover:bg-blue-50 rounded-xl text-lg px-8 py-6 shadow-lg transition-all hover:translate-y-[-2px]"
+              >
+                <Link href="/register">Jetzt registrieren</Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="text-white border-white hover:bg-blue-500 rounded-xl text-lg px-8 py-6 transition-all"
               >
                 <Link href="/rooms">Räume entdecken</Link>
               </Button>
@@ -492,5 +461,5 @@ export default function Home() {
         </div>
       </section>
     </div>
-  );
+  )
 }
