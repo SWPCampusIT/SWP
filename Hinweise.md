@@ -15,6 +15,11 @@ false => Accounts müssen nicht bestätigt werden
 leer => Standard: Mails müssen bestätigt werden
 
 
+-------------------------------------------------------
+**env-Datei**
+In der .env Datei sind mehrere globale Variablen, die z.B. bestimmen wie lang
+ein Cooldown geht oder wann bestimmte Tokens automatisch ablaufen ("aufpassen")
+
 
 # Eyad
 

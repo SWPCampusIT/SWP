@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/ui/use-toast"
+import { validatePassword } from "@/lib/password-policy"
 
 export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
@@ -34,6 +35,16 @@ export default function RegisterPage() {
     // Pflichtfelder checken
     if (!email || !password) {
       toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
+      return
+    }
+
+    const passwordError = validatePassword(password)
+    if (passwordError) {
+      toast({
+        variant: "destructive",
+        title: "Passwort entspricht nicht den Anforderungen",
+        description: passwordError,
+      })
       return
     }
 

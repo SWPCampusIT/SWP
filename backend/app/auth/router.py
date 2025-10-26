@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,13 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_session
-from backend.db.models import EmailVerification, ProfessorValidation, Role, User, UserRole, UserSession
+from backend.db.models import PasswordResetToken, EmailVerification, ProfessorValidation, Role, User, UserRole, UserSession
 from backend.app.role_validation.professor_sync import sync_professor_table
 from backend.app.models import (
     LoginRequest,
     LoginResponse,
     MeResponse,
     ResendConfirmationRequest,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
     UserCreate,
     UserOut,
 )
@@ -30,6 +33,12 @@ from backend.app.auth.email_confirmation import (
 )
 from backend.app.email.sender import send_email
 
+from backend.app.auth.password_reset import (
+    create_reset_token,
+    invalidate_open_tokens,
+    consume_reset_token,
+)
+
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 if _ENV_PATH.exists():
     load_dotenv(_ENV_PATH)
@@ -40,6 +49,8 @@ SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "true").lower() == "t
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "strict")
 EMAIL_CONFIRMATION_URL = os.getenv("EMAIL_CONFIRMATION_URL", "http://localhost:3000/confirm-email")
 EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
+PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "http://localhost:3000/reset-password")
+
 
 router = APIRouter()
 
@@ -162,6 +173,38 @@ def _is_professor_title(title: str | None) -> bool:
     return "prof" in title.lower()
 
 
+def _split_full_name(full_name: str | None) -> Tuple[str | None, str | None]:
+    if not full_name:
+        return None, None
+    parts = [part for part in full_name.strip().split() if part]
+    if not parts:
+        return None, None
+    first = parts[0]
+    last = " ".join(parts[1:]) or None
+    return first, last
+
+
+def _infer_names_from_email(email: str) -> Tuple[str | None, str | None]:
+    local_part = email.split("@", 1)[0]
+    if not local_part:
+        return None, None
+
+    normalized = local_part.replace(".", " ").replace("_", " ")
+    normalized = re.sub(r"\d+", " ", normalized)
+    normalized = " ".join(normalized.split())
+    if not normalized:
+        return None, None
+
+    full_name = normalized.title()
+    parts = full_name.split()
+    if not parts:
+        return None, None
+
+    first = parts[0]
+    last = " ".join(parts[1:]) or None
+    return first, last
+
+
 def _build_confirmation_link(token: str) -> str:
     separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
     return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
@@ -184,6 +227,44 @@ def _queue_confirmation_email(background_tasks: BackgroundTasks, user: User, ver
         <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestätigen</a></p>
         <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
         <p>Viele Grüße<br>{EMAIL_SENDER_NAME}</p>
+    """.strip()
+
+    background_tasks.add_task(
+        send_email,
+        subject=subject,
+        to_address=user.email,
+        html_body=html_body,
+        text_body=text_body,
+    )
+
+
+def _build_password_reset_link(token: str) -> str:
+    separator = "&" if "?" in PASSWORD_RESET_URL else "?"
+    return f"{PASSWORD_RESET_URL}{separator}token={token}"
+
+
+def _queue_password_reset_email(
+    background_tasks: BackgroundTasks,
+    user: User,
+    token: PasswordResetToken,
+) -> None:
+    reset_link = _build_password_reset_link(token.token)
+    subject = "Passwort zuruecksetzen"
+
+    text_body = (
+        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
+        f"du hast eine Zuruecksetzung deines Passworts angefordert. Nutze den folgenden Link, um ein neues Passwort festzulegen:\n"
+        f"{reset_link}\n\n"
+        "Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.\n\n"
+        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+    )
+
+    html_body = f"""
+        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
+        <p>du hast eine Zuruecksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort festzulegen:</p>
+        <p><a href="{reset_link}" target="_blank">Passwort jetzt zuruecksetzen</a></p>
+        <p>Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.</p>
+        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
     """.strip()
 
     background_tasks.add_task(
@@ -232,11 +313,28 @@ def register_user(
     # Falls Email-Bestaetigung noetig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
     confirmation_required = is_email_confirmation_required()
 
+    provided_first = (payload.first_name or "").strip() or None
+    provided_last = (payload.last_name or "").strip() or None
+
+    inferred_first: str | None = None
+    inferred_last: str | None = None
+
+    if prof_entry:
+        inferred_first, inferred_last = _split_full_name(prof_entry.full_name)
+
+    if not inferred_first or not inferred_last:
+        email_first, email_last = _infer_names_from_email(payload.email)
+        inferred_first = inferred_first or email_first
+        inferred_last = inferred_last or email_last
+
+    first_name = provided_first or inferred_first
+    last_name = provided_last or inferred_last
+
     user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
-        first_name=payload.first_name,
-        last_name=payload.last_name,
+        first_name=first_name,
+        last_name=last_name,
         is_active=not confirmation_required,
     )
     db.add(user)
@@ -299,14 +397,14 @@ def auth_me(session_info: Tuple[str, User] = Depends(require_session)):
 @router.post("/logout")
 def logout(
     response: Response,
-    session_info: Tuple[str, User] = Depends(require_session),
+    session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_session),
 ):
-    session_id, _ = session_info
-    session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
-    if session_row:
-        db.delete(session_row)
-        db.commit()
+    if session_id:
+        session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
+        if session_row:
+            db.delete(session_row)
+            db.commit()
 
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
@@ -366,4 +464,35 @@ def resend_confirmation(
 
     return {"message": "Bestätigungs-E-Mail wurde erneut gesendet."}
 
+@router.post("/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_session),
+):
+    
+    # Es wird keine Fehlemeldung ausgegeben, sondern nur die Meldung, dass die Mail verschickt wurde
+    user = db.query(User).filter(User.email == payload.email).first()
+    if not user:
+        return {"success": True}
 
+    try:
+        token_row = create_reset_token(db, user)
+    except RuntimeError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
+
+    _queue_password_reset_email(background_tasks, user, token_row)
+    return {"success": True}
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_session)):
+    token_row = consume_reset_token(db, payload.token)
+    if not token_row:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token ist ungültig oder abgelaufen.")
+    user = db.query(User).filter(User.id == token_row.user_id).first()
+    if not user:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token gehört zu keinem Nutzer.")
+    user.hashed_password = hash_password(payload.new_password)
+    consume_active_sessions(db, user.id)
+    db.commit()
+    return {"success": True}
