@@ -51,7 +51,6 @@ EMAIL_CONFIRMATION_URL = os.getenv("EMAIL_CONFIRMATION_URL", "http://localhost:3
 EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
 PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "http://localhost:3000/reset-password")
 
-MAX_FAILED_LOGIN_ATTEMPTS = int(os.getenv("MAX_FAILED_LOGIN_ATTEMPTS", "5"))
 
 router = APIRouter()
 
@@ -95,11 +94,11 @@ def require_session(
     session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_session),
 ) -> Tuple[str, User]:
-    #Falls User Funktionalitaeten nutzen moechte, die eine Session erfordern
+    #Falls User Funktionalitäten nutzen möchte, die eine Session erfordern
     if not session_id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht eingeloggt.")
 
-    #Ungueltige Session
+    #Ungültige Session
     session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
     if not session_row:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ungueltig.")
@@ -112,13 +111,13 @@ def require_session(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session abgelaufen.")
 
     user = db.query(User).filter(User.id == session_row.user_id).first()
-    #Pruefung => User vorahanden?
+    #Prüfung => User vorahanden?
     if not user:
         db.delete(session_row)
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nutzer existiert nicht mehr.")
     
-    #Pruefung => User gebannt?
+    #Prüfung => User gebannt?
     if user.is_banned:
         consume_active_sessions(db, user.id)
         raise HTTPException(
@@ -210,27 +209,6 @@ def _build_confirmation_link(token: str) -> str:
     separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
     return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
 
-def _compose_confirmation_email(user: User, verification: EmailVerification) -> tuple[str, str, str]:
-    confirm_link = _build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
-
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
-        f"{confirm_link}\n\n"
-        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
-        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
-
-    return subject, text_body, html_body
-
 
 def _queue_confirmation_email(background_tasks: BackgroundTasks, user: User, verification: EmailVerification) -> None:
     confirm_link = _build_confirmation_link(verification.token)
@@ -238,63 +216,21 @@ def _queue_confirmation_email(background_tasks: BackgroundTasks, user: User, ver
 
     text_body = (
         f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
+        f"bitte bestaetige deine E-Mail-Adresse für CampusSpace, indem du auf folgenden Link klickst:\n"
         f"{confirm_link}\n\n"
         "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
         f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
     )
     html_body = f"""
         <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
+        <p>bitte bestätige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
+        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestätigen</a></p>
         <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Grueße<br>{EMAIL_SENDER_NAME}</p>
+        <p>Viele Grüße<br>{EMAIL_SENDER_NAME}</p>
     """.strip()
 
     background_tasks.add_task(
         send_email,
-        subject=subject,
-        to_address=user.email,
-        html_body=html_body,
-        text_body=text_body,
-    )
-
-
-def _remove_open_email_verifications(db: Session, user: User) -> None:
-    db.query(EmailVerification).filter(
-        EmailVerification.user_id == user.id,
-        EmailVerification.consumed_at.is_(None),
-    ).delete(synchronize_session=False)
-
-
-def _lock_account_after_failed_logins(
-    db: Session,
-    user: User,
-    background_tasks: BackgroundTasks,
-) -> None:
-    user.is_active = False
-    user.failed_login_attempts = MAX_FAILED_LOGIN_ATTEMPTS
-    _remove_open_email_verifications(db, user)
-    db.flush()
-    verification = create_email_verification(db, user)
-    confirm_link = _build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
-        f"{confirm_link}\n\n"
-        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
-        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
-    # Mail hier synchron versenden, da anschliessend eine HTTPException geworfen wird und BackgroundTasks sonst nicht laufen.
-    send_email(
         subject=subject,
         to_address=user.email,
         html_body=html_body,
@@ -417,14 +353,9 @@ def register_user(
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(
-    payload: LoginRequest,
-    response: Response,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_session),
-):
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_session)):
     user = db.query(User).filter(User.email == payload.email).first()
-    if not user:
+    if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-Mail oder Passwort ist falsch.")
 
     if user.is_banned:
@@ -433,41 +364,13 @@ def login(
             "Dein Konto wurde deaktiviert. Bitte kontaktiere die Verwaltung.",
         )
 
-    if not user.is_active:
-        if user.failed_login_attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen Bestaetigungslink geschickt.",
-            )
-        if is_email_confirmation_required():
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "E-Mail-Adresse wurde noch nicht bestaetigt.",
-            )
+    if is_email_confirmation_required() and not user.is_active:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Dein Konto ist derzeit inaktiv. Bitte kontaktiere die Verwaltung.",
+            "E-Mail-Adresse wurde noch nicht bestätigt.",
         )
 
-    if not verify_password(payload.password, user.hashed_password):
-        current_attempts = user.failed_login_attempts or 0
-        new_attempts = current_attempts + 1
-        if user.is_active and new_attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
-            _lock_account_after_failed_logins(db, user, background_tasks)
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen neuen Bestaetigungslink geschickt.",
-            )
-
-        user.failed_login_attempts = min(new_attempts, MAX_FAILED_LOGIN_ATTEMPTS)
-        db.commit()
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-Mail oder Passwort ist falsch.")
-
-    if user.failed_login_attempts:
-        user.failed_login_attempts = 0
-        db.commit()
-
-    #Bei mehrfacher Anmeldung alte Sessions loeschen, bevor eine neue Session geoeffent wird
+    #Bei mehrfacher Anmeldung alte Sessions löschen, bevor eine neue Session geöffent wird
     consume_active_sessions(db, user.id)
 
     #Session anlegen
@@ -519,9 +422,9 @@ def confirm_email(token: str, db: Session = Depends(get_session)):
     if not user:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Bestaetigungslink ist ungueltig oder abgelaufen.",
+            "Bestätigungslink ist ungültig oder abgelaufen.",
         )
-    return {"message": "E-Mail erfolgreich bestaetigt. Du kannst dich jetzt anmelden."}
+    return {"message": "E-Mail erfolgreich bestätigt. Du kannst dich jetzt anmelden."}
 
 
 @router.post("/resend-confirmation")
@@ -543,13 +446,13 @@ def resend_confirmation(
     if not is_email_confirmation_required():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "E-Mail-Bestaetigung ist aktuell nicht erforderlich.",
+            "E-Mail-Bestätigung ist aktuell nicht erforderlich.",
         )
 
     if user.is_active:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "E-Mail-Adresse ist bereits bestaetigt.",
+            "E-Mail-Adresse ist bereits bestätigt.",
         )
 
     try:
@@ -559,7 +462,7 @@ def resend_confirmation(
 
     _queue_confirmation_email(background_tasks, user, verification)
 
-    return {"message": "Bestaetigungs-E-Mail wurde erneut gesendet."}
+    return {"message": "Bestätigungs-E-Mail wurde erneut gesendet."}
 
 @router.post("/forgot-password")
 def forgot_password(
@@ -585,10 +488,10 @@ def forgot_password(
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_session)):
     token_row = consume_reset_token(db, payload.token)
     if not token_row:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token ist ungueltig oder abgelaufen.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token ist ungültig oder abgelaufen.")
     user = db.query(User).filter(User.id == token_row.user_id).first()
     if not user:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token gehoert zu keinem Nutzer.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token gehört zu keinem Nutzer.")
     user.hashed_password = hash_password(payload.new_password)
     consume_active_sessions(db, user.id)
     db.commit()
