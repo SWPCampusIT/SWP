@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -11,38 +11,12 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/ui/use-toast"
 
-// Helper to check login status (client-side, uses localStorage/session or a simple API call)
-async function checkIsLoggedIn(): Promise<boolean> {
-  try {
-    const response = await fetch("/api/auth/me", { credentials: "include" })
-    if (response.ok) {
-      const payload = await response.json()
-      return !!payload?.email // or other field
-    }
-    return false
-  } catch {
-    return false
-  }
-}
-
 export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [pendingEmail, setPendingEmail] = useState<string>("")
   const [canResend, setCanResend] = useState(false)
-  const [isLoggedIn, setIsLoggedIn] = useState<null | boolean>(null)
   const router = useRouter()
   const { toast } = useToast()
-
-  // Check login state at mount
-  useEffect(() => {
-    let unmounted = false
-    checkIsLoggedIn().then((loggedIn) => {
-      if (!unmounted) {
-        setIsLoggedIn(loggedIn)
-      }
-    })
-    return () => { unmounted = true }
-  }, [])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -158,31 +132,6 @@ export default function LoginPage() {
     }
   }
 
-  // Zeige nichts, während Login-Status abgefragt wird
-  if (isLoggedIn === null) {
-    return null
-  }
-
-  // Wenn schon eingeloggt, Hinweis anzeigen und KEIN Login-Formular anzeigen
-  if (isLoggedIn) {
-    return (
-      <div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-4rem)] py-8">
-        <Card className="w-full max-w-md">
-          <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl font-bold">Bereits angemeldet</CardTitle>
-            <CardDescription>Du bist bereits eingeloggt.</CardDescription>
-          </CardHeader>
-          <CardFooter className="flex flex-col space-y-4">
-            <Button className="w-full bg-blue-600 hover:bg-blue-700" onClick={() => router.push("/")}>
-              Zur Startseite
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
-    )
-  }
-
-  // Nicht eingeloggt: Formular normal anzeigen
   return (
     <div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-4rem)] py-8">
       <Card className="w-full max-w-md">
