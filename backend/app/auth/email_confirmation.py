@@ -24,7 +24,7 @@ def _now() -> datetime:
 def is_email_confirmation_required() -> bool:
     return os.getenv("EMAIL_CONFIRMATION_REQUIRED", "true").lower() == "true"
 
-#Token-Erzeugung für die Mail Bestätigung
+#Token-Erzeugung für die Mail Bestaetigung
 def create_email_verification(db: Session, user: User) -> EmailVerification:
     """Creates a fresh verification token for the given user and returns it."""
     token = secrets.token_urlsafe(48)
@@ -40,7 +40,7 @@ def create_email_verification(db: Session, user: User) -> EmailVerification:
     db.refresh(verification)
     return verification
 
-#Neuer Bestätigungs-Token wenn angefordert, jüngster Token des Users wird gelöscht
+#Neuer Bestaetigungs-Token wenn angefordert, jüngster Token des Users wird gelöscht
 def replace_email_verification(db: Session, user: User) -> EmailVerification:
     """Invalidates existing tokens if allowed and issues a new one for the user."""
     latest_open_token = (
@@ -66,7 +66,7 @@ def replace_email_verification(db: Session, user: User) -> EmailVerification:
     db.commit()
     return create_email_verification(db, user)
 
-#E-Mail Bestätigung => Token wird gelöscht
+#E-Mail Bestaetigung => Token wird gelöscht
 def consume_email_verification(db: Session, token: str) -> Optional[User]:
     """Marks the token as used and activates the associated user."""
     verification = (
@@ -93,6 +93,7 @@ def consume_email_verification(db: Session, token: str) -> Optional[User]:
 
     verification.consumed_at = _now()
     user.is_active = True
+    user.failed_login_attempts = 0
     db.delete(verification)
     db.commit()
     return user

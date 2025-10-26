@@ -98,6 +98,9 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 - Letzter Abschnitt in blau ggf. komplett entfernen oder anpssen, dass nur => Räume entdecken angezeigt wird
 - Funktion hinzufügen, falls man angemeldet ist, dass man sich nicht erneut registrieren kann: Hinweis: Bitte melden Sie sich ab, bevor Sie sich neu registrieren (sowas in der Art) => **@Eyad**
 
+Räume finden:
+- Lerngruppen aktiv entfernen
+
 
 ## Räume finden
 DB-Tabelle:
