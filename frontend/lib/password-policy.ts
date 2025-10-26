@@ -1,4 +1,10 @@
+const POLICY_ENABLED = process.env.NEXT_PUBLIC_PASSWORD_POLICY_ENABLED !== "false";
+
 export function validatePassword(password: string): string | null {
+  if (!POLICY_ENABLED) {
+    return null;
+  }
+
   if (!password || password.length < 8) {
     return "Das Passwort muss mindestens 8 Zeichen lang sein.";
   }
@@ -16,4 +22,3 @@ export function validatePassword(password: string): string | null {
   }
   return null;
 }
-
