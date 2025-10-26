@@ -18,14 +18,15 @@ CREATE TABLE IF NOT EXISTS public.users (
     last_name VARCHAR(100),
     is_active BOOLEAN NOT NULL DEFAULT FALSE, -- sperren von Nutzern ohne sie zu loeschen
     is_banned BOOLEAN NOT NULL DEFAULT FALSE,
+    failed_login_attempts INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_users_email UNIQUE (email)
 );
 
--- Ensure privileges include the new table for the app role. <= muss zusätzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
+-- Ensure privileges include the new table for the app role. <= muss zusaetzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO swp_app_rw;
-GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. nötig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhöht wird 
+GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. noetig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhoeht wird 
 
 -- Rollen
 CREATE TABLE IF NOT EXISTS public.roles (
@@ -35,7 +36,7 @@ CREATE TABLE IF NOT EXISTS public.roles (
 );
 
 INSERT INTO public.roles (name, description) VALUES
-    ('student', 'Standardrechte für Studierende'),
+    ('student', 'Standardrechte fuer Studierende'),
     ('faculty', 'Dozierendenrechte'),
     ('admin', 'Administrationsrechte'),
     ('prof', '"Professorenrechte"')
@@ -49,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.user_roles (
     PRIMARY KEY (user_id, role_id)
 );
 
---User/Cookie-Session für Login
+--User/Cookie-Session fuer Login
 CREATE TABLE IF NOT EXISTS public.sessions (
     id VARCHAR(128) PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS public.prof_validierung (
     CONSTRAINT uq_prof_validierung_email UNIQUE (email)
 );
 
--- Passwort-Zurücksetzen-Token
+-- Passwort-Zuruecksetzen-Token
 CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -90,12 +91,12 @@ CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
 );
 
 -- Berechtigungen
--- Ensure privileges include the new table for the app role. <= muss zusätzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
+-- Ensure privileges include the new table for the app role. <= muss zusaetzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.roles TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_roles TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO swp_app_rw; 
-GRANT USAGE, SELECT ON SEQUENCE roles_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. nötig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhöht wird 
+GRANT USAGE, SELECT ON SEQUENCE roles_id_seq TO swp_app_rw; -- <= Damit kann der User auf die Daten vom Datenbanksystem abrufen. Ist z.B. noetig um den Primary Key abzurufen, da dieser vorher im DB-System definiert/bei jedem anlegen erhoeht wird 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.email_verifications TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prof_validierung TO swp_app_rw;

@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     payload = await req.json();
   } catch (error) {
     return NextResponse.json(
-      { message: "Ungültiger JSON-Body." },
+      { message: "Ungueltiger JSON-Body." },
       { status: 400 }
     );
   }

@@ -54,7 +54,7 @@ export default function LoginPage() {
 
     setPendingEmail(email)
     if (!email || !password) {
-      toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfüllen." })
+      toast({ variant: "destructive", title: "Bitte E-Mail und Passwort ausfuellen." })
       return
     }
 
@@ -62,7 +62,7 @@ export default function LoginPage() {
     if (!validDomains.some((domain) => email.endsWith(domain))) {
       toast({
         variant: "destructive",
-        title: "Ungültige E-Mail-Adresse",
+        title: "Ungueltige E-Mail-Adresse",
         description: "Bitte nutze deine Hochschuladresse (…@stud.hs-bochum.de oder …@hs-bochum.de).",
       })
       return
@@ -81,14 +81,14 @@ export default function LoginPage() {
       if (!response.ok) {
         const message =
           (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
-        const fallback = "Bitte überprüfe deine Eingaben und versuche es erneut."
+        const fallback = "Bitte ueberpruefe deine Eingaben und versuche es erneut."
         setCanResend(false)
 
-        if (response.status === 403 && message?.toLowerCase().includes("bestätigt")) {
+        if (response.status === 403 && message?.toLowerCase().includes("bestaetigt")) {
           setCanResend(true)
           toast({
-            title: "E-Mail noch nicht bestätigt",
-            description: "Bitte bestätige deine E-Mail-Adresse über den Link in deinem Postfach.",
+            title: "E-Mail noch nicht bestaetigt",
+            description: "Bitte bestaetige deine E-Mail-Adresse ueber den Link in deinem Postfach.",
             variant: "destructive",
           })
         } else if (response.status === 403 && message?.toLowerCase().includes("deaktiviert")) {
@@ -108,13 +108,13 @@ export default function LoginPage() {
       }
 
       form.reset()
-      toast({ title: "Anmeldung erfolgreich", description: "Willkommen zurück!" })
+      toast({ title: "Anmeldung erfolgreich", description: "Willkommen zurueck!" })
       router.push("/") // Zielseite anpassen
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Server nicht erreichbar",
-        description: "Versuche es später erneut.",
+        description: "Versuche es spaeter erneut.",
       })
     } finally {
       setIsLoading(false)
@@ -139,26 +139,26 @@ export default function LoginPage() {
         toast({
           variant: "destructive",
           title: "Senden fehlgeschlagen",
-          description: message ?? "Bitte versuche es später erneut.",
+          description: message ?? "Bitte versuche es spaeter erneut.",
         })
         return
       }
 
       toast({
         title: "Link erneut gesendet",
-        description: "Bitte prüfe dein Postfach.",
+        description: "Bitte pruefe dein Postfach.",
       })
       setCanResend(false)
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Server nicht erreichbar",
-        description: "Versuche es später erneut.",
+        description: "Versuche es spaeter erneut.",
       })
     }
   }
 
-  // Zeige nichts, während Login-Status abgefragt wird
+  // Zeige nichts, waehrend Login-Status abgefragt wird
   if (isLoggedIn === null) {
     return null
   }
@@ -213,11 +213,11 @@ export default function LoginPage() {
               <Input id="login-password" name="password" type="password" required />
             </div>
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
-              {isLoading ? "Anmeldung läuft..." : "Anmelden"}
+              {isLoading ? "Anmeldung laeuft..." : "Anmelden"}
             </Button>
             {canResend && (
               <Button type="button" variant="outline" className="w-full" onClick={handleResend}>
-                Bestätigungslink erneut senden
+                Bestaetigungslink erneut senden
               </Button>
             )}
           </form>

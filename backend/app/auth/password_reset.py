@@ -37,7 +37,7 @@ def trim_consumed_tokens(db: Session, keep: int = PASSWORD_RESET_MAX_ROWS) -> No
         .order_by(PasswordResetToken.consumed_at.asc())
         .all()
     )
-    #wenn > 100 => alle consumed Tokens werden gelöscht
+    #wenn > 100 => alle consumed Tokens werden geloescht
     excess = len(consumed) - keep
     if excess > 0:
         for row in consumed[:excess]:

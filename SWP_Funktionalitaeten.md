@@ -98,6 +98,9 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 - Letzter Abschnitt in blau ggf. komplett entfernen oder anpssen, dass nur => Räume entdecken angezeigt wird
 - Funktion hinzufügen, falls man angemeldet ist, dass man sich nicht erneut registrieren kann: Hinweis: Bitte melden Sie sich ab, bevor Sie sich neu registrieren (sowas in der Art) => **@Eyad**
 
+Räume finden:
+- Lerngruppen aktiv entfernen
+
 
 ## Räume finden
 DB-Tabelle:
@@ -179,7 +182,13 @@ DB-Tabelle:
 
 - **Vorgabe AT**: Vorschläge für die Lösung wie sichergestellt werden kann, dass Räume wirklich frei sind und die Planung der Raumbelegung von Professoren-/innen abgeschlossen ist und wie wir es in unserem System berückichtigen können
 
-    
+- pycache in gitignore korrekt hinzufügen
+
+    !!!AUFGABE DOPPELT bereits in Nächste Aufgaben 2!!!
+- Neue Aufgabe: Dynamische Statistik-Anzeige auf der Startseite
+    Ziel:
+    Die bisher statisch angezeigten Zahlen („500+ Räume“, „1.2k Nutzer“, „98 % Zufriedenheit“, „24/7“) sollen automatisch aus der Datenbank geladen werden.
+
 -------------------------------------------------------------------------
 
 # Anja Tenberger 1. Termin 

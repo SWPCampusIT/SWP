@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   try {
     payload = await req.json()
   } catch (error) {
-    return NextResponse.json({ message: "Ungültiger JSON-Body." }, { status: 400 })
+    return NextResponse.json({ message: "Ungueltiger JSON-Body." }, { status: 400 })
   }
 
   const response = await fetch(`${BACKEND_API_URL}/auth/reset-password`, {

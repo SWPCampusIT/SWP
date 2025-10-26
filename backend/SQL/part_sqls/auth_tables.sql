@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS public.users (
     last_name VARCHAR(100),
     is_active BOOLEAN NOT NULL DEFAULT FALSE, -- stays inactive until email confirmation
     is_banned BOOLEAN NOT NULL DEFAULT FALSE, -- manual ban flag independent of confirmation
+    failed_login_attempts INTEGER NOT NULL DEFAULT 0, -- counts consecutive failed logins
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_users_email UNIQUE (email)
@@ -71,7 +72,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prof_validierung TO swp_app
 GRANT USAGE, SELECT ON SEQUENCE prof_validierung_id_seq TO swp_app_rw;
 
 
--- Passwort-Zurücksetzen-Token
+-- Passwort-Zuruecksetzen-Token
 CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
