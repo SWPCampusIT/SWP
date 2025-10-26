@@ -69,17 +69,3 @@ CREATE TABLE IF NOT EXISTS public.prof_validierung (
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prof_validierung TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE prof_validierung_id_seq TO swp_app_rw;
-
-
--- Passwort-Zurücksetzen-Token
-CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-    token VARCHAR(128) NOT NULL UNIQUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    consumed_at TIMESTAMPTZ
-);
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.password_reset_tokens TO swp_app_rw;
-GRANT USAGE, SELECT ON SEQUENCE password_reset_tokens_id_seq TO swp_app_rw;

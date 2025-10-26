@@ -87,47 +87,7 @@ __Noch nicht alle Aufgaben zusammengefasst und müssen verteilt werden__
 
 - Frontend Ergänzungen:
     - Wenn man sich anmeldet muss auf der Hauptpage die beiden Buttons für Anmeldung und Registrieren, die sich mitten auf der Seite befinden entfernt werden!
-
--------------------------------------------------------------------------
-# Nächste Aufgaben 2
-
-## Startseite im Frontend Anpassungen:
-- Leiste: 500+ Räume, 1.2 k Nutzer ... mit einer DB-Logik hinterlegen!
-- Abschnitt: "Für wen ist CampusSpace" vllt. komplett entferenen auch hinterlegte Links
-- Bewertungen von Nutzer entfernen, falls keine Profile dafür angelegt werden können oder es zu kompliziert ist oder diese Funktion nicht umgesetzt wird.
-- Letzter Abschnitt in blau ggf. komplett entfernen oder anpssen, dass nur => Räume entdecken angezeigt wird
-- Funktion hinzufügen, falls man angemeldet ist, dass man sich nicht erneut registrieren kann: Hinweis: Bitte melden Sie sich ab, bevor Sie sich neu registrieren (sowas in der Art) => **@Eyad**
-
-
-## Räume finden
-DB-Tabelle:
-- Gebäude, Räume (Austattung, Kapazität, etc.), Zeitslots, Raumstatus => gucken wie das angelegt werden kann
-- Beziehung zu anderen Tabellen (auch noch nicht vorhandenen überlegen) wie z.B. Meine Buchungen oder Lerngruppen
-
-- **Vorgabe AT**: Alle Verfügbaren Räume in der Datenbank speichern => ggf. CampusInformationsSystem als Quelle
-    - Anmerkung: Falls ein paar Räume fehlen ist das erstmal nicht schlimm!
-    - Möglichkeit den Medienservice (im Internet googlen) der Hochschule Bochum bereits dafür eine Datenbank hat für die Räume und IT-Infrastruktur könnnten da mal nachfragen, dass wir das benötigen würden im Rahmen unseren Projektes
-
-## Anbindung an das Frontend/Backend
-- Überlegungen: Wo Frontend/Backend Funktionalitäten?
-- Filtermöglichkeiten
-
-2.	Raumübersicht & Filterung
-•	Übersicht über alle Räume inklusive Belegung, Ausstattung und Standort
-•	Filtermöglichkeit nach Zeitraum, Kapazität, Ausstattung und Gebäude
-
-3.	Raumdetails & Buchungen
-•	Detailansicht zur Ausstattung, Lageplan, Buchungsmöglichkeit
-•	Prüfung auf Buchungskonflikte (z.B. Kollisionen bei Doppelbuchungen)
-
-- Gebäudeplan
-
-
-- **Vorgabe AT**: Vorschläge für die Lösung wie sichergestellt werden kann, dass Räume wirklich frei sind und die Planung der Raumbelegung von Professoren-/innen abgeschlossen ist und wie wir es in unserem System berückichtigen können
-
-- Zusätzlich aufpassen, dass bestimmte Icons ggf. entfernt werden, wenn die Funktionalität nicht umgesetzt
-
-- Überlegungen wie Details angepasst werden können, falls ein Raum der z.B. vorher keinen Beamer hatte, nun einen hat. => Admin's können dies verwalten? 
+    - Danach müssen Schrittweise die "Dummy-Daten" entfernt werden 
 
 -------------------------------------------------------------------------
 # Backlog (Aufgaben die erst später angegangen werden können)
@@ -139,6 +99,7 @@ DB-Tabelle:
 
 - Admin Vergabe umsetzen
     
+
 - auf der hauptpage unter: app/page.tsx werden nicht die methoden genutzt die in lib/api.ts definiert wurden. Redundanz, muss sowieso entfernt werden, da es nur eine Abhängigkeit zu dem Backend-Test (Omar): "ITEMS" ist.
 
 - DB in Abstimmung erweitern:
@@ -153,40 +114,15 @@ DB-Tabelle:
 
     - Abstimmen wie die Räume in der DB gespeichert werden können
  
-- Buchungen sollten nur funktionieren, wenn man angemeldet ist!
-
-- db backupScript irgendwann ausprobieren => ACHTUNG: Riskant, da das Script fehlerhaft sein könnte, mit vorsicht und abstimmung mit den anderen ausprobieren (vllt. sogar zusammen machen)
-
-- Backup pgAdmin korrekt erstellen
-
 - Frontend Ergänzungen:
     - "Dummy-Daten" schrittweise entfernen 
 
-- Kommentare ergänzen / anpassen
-    - ä oder ae, einheitlich ändern
 
-- Icon hinzufügen (frontend) sowas wie z.B. bei firefox neuer Tab (oben die icons)
-
-**Rollen**:
-**Vorgabe AT**: Anforderungen Benutzeroberfläche:
-
-    Admins:
-    - Räume sollten neu anlegbar sein!
-    - Information über die Räume müssen bearbeitbar sein
-    - können alle gebuchten Räume sehen und filtern!
-
-- Stundenplan in meine Buchungen umsetzen (glaube sollten/müssen das machen) siehe Aufgabenbeschreibung
-
-- **Vorgabe AT**: Vorschläge für die Lösung wie sichergestellt werden kann, dass Räume wirklich frei sind und die Planung der Raumbelegung von Professoren-/innen abgeschlossen ist und wie wir es in unserem System berückichtigen können
-
-<<<<<<< HEAD
 - pycache in gitignore korrekt hinzufügen
 
 - Neue Aufgabe: Dynamische Statistik-Anzeige auf der Startseite
     Ziel:
     Die bisher statisch angezeigten Zahlen („500+ Räume“, „1.2k Nutzer“, „98 % Zufriedenheit“, „24/7“) sollen automatisch aus der Datenbank geladen werden.
-=======
->>>>>>> d58b94725241e148d413a7701bcb590898a64e03
     
 -------------------------------------------------------------------------
 

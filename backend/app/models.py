@@ -2,8 +2,6 @@ from typing import List, TYPE_CHECKING
 
 from pydantic import BaseModel, EmailStr, field_validator
 
-from backend.app.auth.password_policy import validate_password_strength
-
 if TYPE_CHECKING:
     from backend.db.models import User
 
@@ -20,11 +18,6 @@ class UserCreate(BaseModel):
         if not value.endswith(allowed):
             raise ValueError("E-Mail muss eine Hochschuladresse sein.")
         return value
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, value: str) -> str:
-        return validate_password_strength(value)
 
 class UserOut(BaseModel):
     id: int
@@ -59,15 +52,3 @@ class MeResponse(BaseModel):
 
 class ResendConfirmationRequest(BaseModel):
     email: EmailStr
-
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_new_password(cls, value: str) -> str:
-        return validate_password_strength(value)

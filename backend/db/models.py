@@ -24,13 +24,6 @@ class User(Base):
         cascade="all, delete-orphan",
     )
 
-    password_reset_tokens = relationship(
-        "PasswordResetToken",
-        back_populates="user",
-        cascade="all, delete-orphan",
-    )
-
-
 class Role(Base):
     __tablename__ = "roles"
 
@@ -79,16 +72,3 @@ class EmailVerification(Base):
     consumed_at = Column(DateTime(timezone=True))
 
     user = relationship("User", back_populates="email_verifications")
-
-
-class PasswordResetToken(Base):
-    __tablename__ = "password_reset_tokens"
-
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    token = Column(String(128), unique=True, nullable=False, index=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    consumed_at = Column(DateTime(timezone=True))
-
-    user = relationship("User", back_populates="password_reset_tokens")
