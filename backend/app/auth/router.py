@@ -168,6 +168,10 @@ def _get_or_create_role(db: Session, role_name: str, description: str | None = N
     return role
 
 
+def _normalize_email(value: str) -> str:
+    return (value or "").strip().lower()
+
+
 def _is_professor_title(title: str | None) -> bool:
     if not title:
         return False
@@ -346,12 +350,14 @@ def register_user(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
 ):
-    existing = db.query(User).filter(User.email == payload.email).first()
+    normalized_email = _normalize_email(payload.email)
+
+    existing = db.query(User).filter(User.email == normalized_email).first()
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "E-Mail ist bereits registriert.")
 
     # Rollen-Validierung fuer Professorinnen und Professoren sowie Lehrende
-    is_professor_email = payload.email.endswith("@hs-bochum.de")
+    is_professor_email = normalized_email.endswith("@hs-bochum.de")
     prof_entry: ProfessorValidation | None = None
     if is_professor_email:
         try:
@@ -365,14 +371,14 @@ def register_user(
         except RuntimeError as exc:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc))
 
-        prof_entry = db.query(ProfessorValidation).filter(ProfessorValidation.email == payload.email).first()
+        prof_entry = db.query(ProfessorValidation).filter(ProfessorValidation.email == normalized_email).first()
         if not prof_entry:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 "E-Mail-Adresse gehoert laut Hochschuladressbuch zu keinem Professor. Registrierung abgebrochen.",
             )
 
-    default_role = get_default_role(payload.email, db, prof_entry)
+    default_role = get_default_role(normalized_email, db, prof_entry)
 
     # Falls Email-Bestaetigung noetig, wird is_active aus der Hilfsmethode confirmation_required aufgerufen, die false returned
     confirmation_required = is_email_confirmation_required()
@@ -387,7 +393,7 @@ def register_user(
         inferred_first, inferred_last = _split_full_name(prof_entry.full_name)
 
     if not inferred_first or not inferred_last:
-        email_first, email_last = _infer_names_from_email(payload.email)
+        email_first, email_last = _infer_names_from_email(normalized_email)
         inferred_first = inferred_first or email_first
         inferred_last = inferred_last or email_last
 
@@ -395,7 +401,7 @@ def register_user(
     last_name = provided_last or inferred_last
 
     user = User(
-        email=payload.email,
+        email=normalized_email,
         hashed_password=hash_password(payload.password),
         first_name=first_name,
         last_name=last_name,
@@ -423,7 +429,8 @@ def login(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
 ):
-    user = db.query(User).filter(User.email == payload.email).first()
+    email = _normalize_email(payload.email)
+    user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-Mail oder Passwort ist falsch.")
 
@@ -530,7 +537,8 @@ def resend_confirmation(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
 ):
-    user = db.query(User).filter(User.email == payload.email).first()
+    email = _normalize_email(payload.email)
+    user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "E-Mail-Adresse wurde nicht gefunden.")
 
@@ -569,7 +577,8 @@ def forgot_password(
 ):
     
     # Es wird keine Fehlemeldung ausgegeben, sondern nur die Meldung, dass die Mail verschickt wurde
-    user = db.query(User).filter(User.email == payload.email).first()
+    email = _normalize_email(payload.email)
+    user = db.query(User).filter(User.email == email).first()
     if not user:
         return {"success": True}
 

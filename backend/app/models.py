@@ -13,13 +13,16 @@ class UserCreate(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
 
-    @field_validator("email")
+    @field_validator("email", mode="before")
     @classmethod
     def validate_domain(cls, value: str) -> str:
+        if value is None:
+            raise ValueError("E-Mail darf nicht leer sein.")
+        lowered = str(value).strip().lower()
         allowed = ("@stud.hs-bochum.de", "@hs-bochum.de")
-        if not value.endswith(allowed):
+        if not lowered.endswith(allowed):
             raise ValueError("E-Mail muss eine Hochschuladresse sein.")
-        return value
+        return lowered
 
     @field_validator("password")
     @classmethod
