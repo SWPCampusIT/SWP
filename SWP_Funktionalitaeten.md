@@ -170,6 +170,17 @@ DB-Tabelle:
 
 - Icon hinzufügen (frontend) sowas wie z.B. bei firefox neuer Tab (oben die icons)
 
+- Nächste Schritte: Räume und Buchung
+
+        Der nächste Entwicklungsfokus liegt auf den Bereichen Räume finden, Buchungen und Lerngruppen.
+        
+        Die Teamarbeit konzentriert sich auf die Datenbanklogik und die Verknüpfung der relevanten Tabellen.
+        Geplant ist eine Raumübersicht, in der Belegungen und freie Zeiten pro Raum sichtbar sind.
+        
+        Zur besseren Darstellung soll ein Zeitplan pro Raum zeigen, wer den Raum wann gebucht hat.
+        Die Integration von Stundenplänen ist geplant – zunächst nur für den Fachbereich Informatik. Die Anzeige soll               zwischen offiziellen Vorlesungen (z. B. durch Professoren) und studentischen Buchungen unterscheiden.
+- 
+
 **Rollen**:
 **Vorgabe AT**: Anforderungen Benutzeroberfläche:
 
@@ -188,6 +199,19 @@ DB-Tabelle:
 - Neue Aufgabe: Dynamische Statistik-Anzeige auf der Startseite
     Ziel:
     Die bisher statisch angezeigten Zahlen („500+ Räume“, „1.2k Nutzer“, „98 % Zufriedenheit“, „24/7“) sollen automatisch aus der Datenbank geladen werden.
+
+-------------------------------------------------------------------------
+# Herausforderungen
+
+- Schnittstellen und Raumdaten:
+
+        Eine zentrale Herausforderung ist der Zugriff auf reale Raumdaten oder eine geeignete Schnittstelle.
+        Mögliche Ansprechpartner sind Herr Koch (ehemals Campus Info) sowie die Campus IT oder das Medienzentrum.
+        
+        Das neue Hochschulsystem HISinOne soll langfristig Raumplanung und Buchungen zentral abwickeln.
+        Eine direkte Schnittstelle zu HISinOne wäre ideal, ist aber voraussichtlich kurzfristig nicht realisierbar, da das          System noch im Aufbau ist und keine externen Schnittstellen für Studienprojekte bereitgestellt werden.
+        
+        Übergangsweise wird mit Dummy-Daten gearbeitet: Das Team legt fiktive Räume und manuelle Stundenpläne an, um die            Buchungslogik unabhängig zu entwickeln und zu testen.
 
 -------------------------------------------------------------------------
 
@@ -216,8 +240,31 @@ Anforderungen Benutzeroberfläche:
 
 - Vorschläge für die Lösung wie sichergestellt werden kann, dass Räume wirklich frei sind und die Planung der Raumbelegung von Professoren-/innen abgeschlossen ist und wie wir es in unserem System berückichtigen können
 
+# Anja Tenberger 2. Termin (Termin 27 Oktober) 
 
-**Nächster Termin MITTE Oktober**
+Projektmanagement, Abgabe und Präsentation
+
+Eine Mini-Dokumentation (8–10 Seiten) ist für die Abgabe vorgesehen.
+Sie soll enthalten:
+
+- Zielsetzung und Projektverlauf
+
+- Erreichte und nicht erreichte Ziele (mit Begründung)
+
+- Aufgetretene Probleme und Lösungsansätze
+
+- Geplante Folgeschritte
+
+Ein detaillierter Codebericht ist nicht erforderlich.
+Die Teamarbeit ist in Sprints organisiert, wodurch die Dokumentation gut strukturiert werden kann.
+
+Die Abschlusspräsentation kann als Live-Demo oder als Videoaufzeichnung erfolgen.
+Die Abgabe ist für Ende Februar vorgesehen – zwischen erster und zweiter Klausurenphase.
+Bei Bedarf besteht zeitliche Flexibilität.
+
+Die Bewertung erfolgt anhand der Dokumentation und einer Funktionsprüfung (Login, Buchungen). Eine tiefgehende technische Prüfung erfolgt nur bei unvollständigen oder fehlerhaften Ergebnissen.
+
+**Nächster Termin letzte November- oder erste Dezemberwoche**
 
 **WICHTIG HINWEIS**
 ggf. sollten wir zwischendurch aufschreiben was wir bis dahin gemacht haben oder dieses Protokoll der Aufgabenverteilung behalten, um zu zeigen das wir dabei sind!!!
