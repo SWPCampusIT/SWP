@@ -1,5 +1,6 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, text, JSON
 from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.postgresql import UUID
 
 from .session import Base
 
@@ -93,3 +94,25 @@ class PasswordResetToken(Base):
     consumed_at = Column(DateTime(timezone=True))
 
     user = relationship("User", back_populates="password_reset_tokens")
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+
+    room_id = Column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    code = Column(String(50), nullable=False, unique=True, index=True)
+    building_code = Column(String(10), nullable=False)
+    floor = Column(Integer, nullable=False)
+    room_number = Column(Integer, nullable=False)
+    name = Column(String(100))
+    capacity = Column(Integer, nullable=False, server_default=text("0"))
+    status = Column(String(50), nullable=False, server_default=text("'frei'"))
+    has_beamer = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    has_hdmi = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    has_hybrid = Column(Boolean, nullable=False, server_default=text("FALSE"))
+    image_url = Column(String)
+    location_note = Column(String)
+    map_coordinates = Column(JSON)
+    description = Column(String)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

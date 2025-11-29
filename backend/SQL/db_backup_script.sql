@@ -90,6 +90,31 @@ CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
     consumed_at TIMESTAMPTZ
 );
 
+-- Rooms table
+--damit UIDs korrekt generiert werden koennen
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS public.rooms (
+    room_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code TEXT NOT NULL,
+    building_code TEXT NOT NULL,
+    floor SMALLINT NOT NULL,
+    room_number SMALLINT NOT NULL,
+    name TEXT,
+    capacity SMALLINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'frei',
+    has_beamer BOOLEAN NOT NULL DEFAULT false,
+    has_hdmi BOOLEAN NOT NULL DEFAULT false,
+    has_hybrid BOOLEAN NOT NULL DEFAULT false,
+    image_url TEXT,
+    location_note TEXT,
+    map_coordinates JSONB,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_rooms_code UNIQUE (code)
+);
+
 -- Berechtigungen
 -- Ensure privileges include the new table for the app role. <= muss zusaetzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO swp_app_rw;
@@ -104,6 +129,7 @@ GRANT USAGE, SELECT ON SEQUENCE prof_validierung_id_seq TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE email_verifications_id_seq TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.password_reset_tokens TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE password_reset_tokens_id_seq TO swp_app_rw;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.rooms TO swp_app_rw;
 
 
 CREATE OR REPLACE VIEW user_role_view AS
@@ -116,3 +142,262 @@ SELECT
 FROM public.users u
 JOIN public.user_roles ur ON u.id = ur.user_id
 JOIN public.roles r       ON ur.role_id = r.id;
+
+
+-- Insert HSBO rooms
+-- Importiert nur die freigegebenen HSBO-Räume in public.rooms.
+-- Voraussetzung: rooms-Tabelle existiert und pgcrypto ist aktiv.
+
+WITH allowed(code_raw, seats) AS (
+    VALUES
+        ('LB-AK', 0),
+        ('C0-09', 0),
+        ('D2-25', 0),
+        ('AWX-XX', 0),
+        ('C5-06', 0),
+        ('H4-02', 0),
+        ('C5-15', 0),
+        ('C1-08', 56),
+        ('LB-QM', 0),
+        ('LB-EE', 0),
+        ('C3-15', 0),
+        ('C6-17', 0),
+        ('AW4-25', 0),
+        ('C3-14', 20),
+        ('LB-GE', 0),
+        ('LB-PT', 0),
+        ('C5-07', 0),
+        ('LB-KP', 0),
+        ('LB-CE', 0),
+        ('B0-H1', 0),
+        ('D2-29', 0),
+        ('LB-WT', 0),
+        ('LB-FT', 0),
+        ('C4-08', 48),
+        ('B0-H5', 0),
+        ('LB-WM', 0),
+        ('C5-11', 0),
+        ('AW4-24', 0),
+        ('D3-25', 0),
+        ('B0-H6', 0),
+        ('LB-FL', 0),
+        ('AW1-39', 0),
+        ('LB-KM', 0),
+        ('LB-AI', 0),
+        ('LB-KS', 0),
+        ('LB-WK', 0),
+        ('LB-SE', 0),
+        ('D3-38', 0),
+        ('AW2-35', 0),
+        ('C4-20', 0),
+        ('C5-14', 0),
+        ('LB-CA', 0),
+        ('C0-06', 15),
+        ('LB-DS', 0),
+        ('C2-24', 15),
+        ('LB-PA', 0),
+        ('LB-PV', 0),
+        ('LB-FE', 0),
+        ('LB-FV', 0),
+        ('C6-07', 0),
+        ('AW1-36', 0),
+        ('AW01-36', 0),
+        ('LB-CS', 0),
+        ('C3-10', 52),
+        ('C2-15', 0),
+        ('A2-19', 0),
+        ('D3-39', 0),
+        ('D3-12', 0),
+        ('H3-02', 0),
+        ('LB-TH', 0),
+        ('C3-09', 46),
+        ('LB-GL', 0),
+        ('C6-18', 0),
+        ('LB-GM', 0),
+        ('LB-DV', 0),
+        ('LB-CM', 0),
+        ('AW01-37', 0),
+        ('LB-BV', 0),
+        ('LB-MT', 0),
+        ('AW01-39', 0),
+        ('DVZ', 0),
+        ('C6-13', 0),
+        ('LB-TM', 0),
+        ('A1-19', 0),
+        ('C0-08', 60),
+        ('LB-FBM', 0),
+        ('H3-19', 0),
+        ('LB-SA', 0),
+        ('D3-14', 0),
+        ('C4-19', 20),
+        ('LB-FF', 0),
+        ('AW3-34', 0),
+        ('LB-TE', 0),
+        ('LB-PL', 0),
+        ('AW5-26', 0),
+        ('LB-ME', 0),
+        ('LB-ET', 0),
+        ('LB-MA', 0),
+        ('LB-EN', 0),
+        ('C6-10', 0),
+        ('LB-AT', 0),
+        ('C0-07', 0),
+        ('AW1-40', 0),
+        ('H5-21', 0),
+        ('B0-H4', 136),
+        ('AW0-39', 0),
+        ('B0-H8', 0),
+        ('C3-13', 56),
+        ('AW3-33', 0),
+        ('AW01-38', 0),
+        ('AW1-41', 0),
+        ('LB-IR', 0),
+        ('LB-SR', 0),
+        ('CVH', 0),
+        ('LB-IS', 0),
+        ('AW3-35', 0),
+        ('D3-32', 0),
+        ('B0-06', 0),
+        ('C1-06', 40),
+        ('AVMZ', 0),
+        ('D3-33', 0),
+        ('C7-13', 0),
+        ('LB-ER', 0),
+        ('AW5-24', 0),
+        ('D3-13', 0),
+        ('B0-H7', 0),
+        ('C4-16', 0),
+        ('LB-MG', 0),
+        ('C1-07', 30),
+        ('LB-GI', 0),
+        ('D3-32a', 0),
+        ('D1-01', 0),
+        ('LB-WE', 0),
+        ('LB-ST', 0),
+        ('C2-11', 52),
+        ('C7-09', 0),
+        ('C7-07', 0),
+        ('LB-LO', 0),
+        ('B0-H3', 0),
+        ('C2-18', 58),
+        ('D2-27', 0),
+        ('C6-05', 0),
+        ('A2-17', 0),
+        ('LB-KA', 0),
+        ('LB-PH', 0),
+        ('AW2-34', 0),
+        ('C7-19', 0),
+        ('B0-H2, FB A', 0),
+        ('D3-16', 0),
+        ('AW4-23', 0),
+        ('WEB', 0),
+        ('LB-MS', 0),
+        ('LB-SD', 0),
+        ('D3-23', 0),
+        ('D3-05', 0),
+        ('AW0-38', 0),
+        ('B0-H6, FB B', 0),
+        ('LB-AU', 0),
+        ('C5-19', 0),
+        ('B0-H9', 0),
+        ('LB-IF', 0),
+        ('AW2-33', 0),
+        ('C7-10', 0),
+        ('D3-15', 0),
+        ('C1-16', 42)
+),
+prepared AS (
+    SELECT
+        trim(code_raw) AS code,
+        GREATEST(seats, 0) AS seats
+    FROM allowed
+)
+INSERT INTO public.rooms (
+    room_id,
+    code,
+    building_code,
+    floor,
+    room_number,
+    name,
+    capacity,
+    status,
+    has_beamer,
+    has_hdmi,
+    has_hybrid,
+    image_url,
+    location_note,
+    map_coordinates,
+    description,
+    created_at,
+    updated_at
+)
+SELECT
+    gen_random_uuid(),
+    code,
+    CASE
+        WHEN code ~ '^[A-Za-z]' THEN upper(substr(code, 1, 1))
+        ELSE 'X'
+    END,
+    CASE
+        WHEN substr(code, 2, 1) ~ '[0-9]' THEN substr(code, 2, 1)::int
+        ELSE 0
+    END,
+    COALESCE(
+        NULLIF(regexp_replace(split_part(code, '-', 2), '\D', '', 'g'), ''),
+        '0'
+    )::int,
+    code,
+    CASE WHEN seats > 0 THEN seats ELSE 20 END,
+    'frei',
+    true,
+    true,
+    true,
+    NULL,
+    NULL,
+    NULL,
+    'Importierte HSBO-Raumdaten',
+    now(),
+    now()
+FROM prepared
+WHERE code <> ''
+  AND NOT EXISTS (SELECT 1 FROM public.rooms r WHERE r.code = prepared.code);
+
+-- Dummy gesperrter Raum als Beispiel
+INSERT INTO public.rooms (
+    room_id,
+    code,
+    building_code,
+    floor,
+    room_number,
+    name,
+    capacity,
+    status,
+    has_beamer,
+    has_hdmi,
+    has_hybrid,
+    image_url,
+    location_note,
+    map_coordinates,
+    description,
+    created_at,
+    updated_at
+)
+VALUES (
+    gen_random_uuid(),
+    'X0-LOCK',
+    'X',
+    0,
+    0,
+    'Gesperrter Musterraum',
+    20,
+    'gesperrt',
+    false,
+    false,
+    false,
+    NULL,
+    'Nur zur Demonstration',
+    NULL,
+    'Dummy-Raum für gesperrte Zustände',
+    now(),
+    now()
+);

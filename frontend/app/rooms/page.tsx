@@ -1,3 +1,6 @@
+"use client"
+
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -8,12 +11,53 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { MapPin, Clock, Users, Monitor, Wifi, ChevronRight } from "lucide-react"
 import Link from "next/link"
 
+type Room = {
+  room_id: string
+  code: string
+  building_code: string
+  floor: number
+  room_number: number
+  name: string | null
+  capacity: number
+  status: string
+  has_beamer: boolean
+  has_hdmi: boolean
+  has_hybrid: boolean
+}
+
 export default function RoomsPage() {
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    fetch("/api/rooms")
+      .then((res) => res.json())
+      .then((data: { rooms?: Room[] }) => {
+        if (!active) return
+        setRooms(data?.rooms ?? [])
+        setError(null)
+      })
+      .catch(() => {
+        if (!active) return
+        setError("Die Räume konnten nicht geladen werden.")
+      })
+      .finally(() => active && setIsLoading(false))
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold mb-8">Räume finden</h1>
-
       <Tabs defaultValue="list" className="w-full">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-4 gap-2">
+          <h1 className="text-3xl font-bold">Räume finden</h1>
+          {!isLoading && !error && (
+            <p className="text-sm text-muted-foreground">{`${rooms.length} Räume verfügbar`}</p>
+          )}
+        </div>
         <TabsList className="grid w-full max-w-md grid-cols-2 mb-8">
           <TabsTrigger value="list">Listenansicht</TabsTrigger>
           <TabsTrigger value="map">Gebäudeplan</TabsTrigger>
@@ -23,122 +67,98 @@ export default function RoomsPage() {
           <div className="md:col-span-1 space-y-6">
             <Card>
               <CardContent className="pt-6 space-y-4">
-                <h3 className="text-lg font-medium">Filter</h3>
+                <h3 className="text-lg font-medium">Filter (coming soon)</h3>
 
                 <div className="space-y-2">
                   <Label htmlFor="building">Gebäude</Label>
-                  <Select defaultValue="all">
+                  <Select defaultValue="all" disabled>
                     <SelectTrigger id="building">
                       <SelectValue placeholder="Alle Gebäude" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Alle Gebäude</SelectItem>
-                      <SelectItem value="a">Gebäude A</SelectItem>
-                      <SelectItem value="b">Gebäude B</SelectItem>
-                      <SelectItem value="c">Gebäude C</SelectItem>
+                      <SelectItem value="A">Gebäude A</SelectItem>
+                      <SelectItem value="B">Gebäude B</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="floor">Etage</Label>
-                  <Select defaultValue="all">
-                    <SelectTrigger id="floor">
-                      <SelectValue placeholder="Alle Etagen" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Alle Etagen</SelectItem>
-                      <SelectItem value="eg">Erdgeschoss</SelectItem>
-                      <SelectItem value="1">1. Etage</SelectItem>
-                      <SelectItem value="2">2. Etage</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="time">Zeitraum</Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input type="time" id="time-start" defaultValue="08:00" />
-                    <Input type="time" id="time-end" defaultValue="10:00" />
-                  </div>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="date">Datum</Label>
-                  <Input type="date" id="date" />
+                  <Input type="date" id="date" disabled />
                 </div>
 
                 <div className="space-y-2">
                   <Label>Ausstattung</Label>
-                  <div className="space-y-2">
-                    <div className="flex items-center space-x-2">
-                      <Checkbox id="beamer" />
-                      <label
-                        htmlFor="beamer"
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                      >
-                        Beamer
-                      </label>
+                  <div className="space-y-2 text-muted-foreground text-sm">
+                    <div className="flex items-center space-x-2 opacity-60">
+                      <Checkbox id="beamer" disabled />
+                      <label htmlFor="beamer">Beamer</label>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <Checkbox id="hdmi" />
-                      <label
-                        htmlFor="hdmi"
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                      >
-                        HDMI
-                      </label>
+                    <div className="flex items-center space-x-2 opacity-60">
+                      <Checkbox id="hdmi" disabled />
+                      <label htmlFor="hdmi">HDMI</label>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <Checkbox id="hybrid" />
-                      <label
-                        htmlFor="hybrid"
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                      >
-                        Hybridtechnik
-                      </label>
+                    <div className="flex items-center space-x-2 opacity-60">
+                      <Checkbox id="hybrid" disabled />
+                      <label htmlFor="hybrid">Hybridtechnik</label>
                     </div>
                   </div>
                 </div>
 
-                <Button className="w-full bg-blue-600 hover:bg-blue-700">Filter anwenden</Button>
+                <Button disabled className="w-full">
+                  Filter anwenden
+                </Button>
               </CardContent>
             </Card>
           </div>
 
           <div className="md:col-span-3">
-            <TabsContent value="list" className="mt-0">
-              <div className="space-y-4">
-                {[...Array(5)].map((_, i) => (
-                  <Card key={i} className="overflow-hidden">
+            <TabsContent value="list" className="mt-0 space-y-4">
+              {isLoading && <p className="text-sm text-muted-foreground">Lade Räume...</p>}
+              {error && <p className="text-sm text-destructive">{error}</p>}
+              {!isLoading && !error && rooms.length === 0 && (
+                <p className="text-sm text-muted-foreground">Keine Räume gefunden.</p>
+              )}
+
+              {!isLoading &&
+                !error &&
+                rooms.map((room) => (
+                  <Card key={room.room_id} className="overflow-hidden">
                     <CardContent className="p-0">
-                      <Link href={`/rooms/A${i + 101}`} className="block hover:bg-gray-50">
+                      <Link href={`/rooms/${encodeURIComponent(room.code)}`} className="block hover:bg-gray-50">
                         <div className="p-6">
                           <div className="flex justify-between items-start mb-4">
                             <div>
-                              <h3 className="text-xl font-bold text-blue-600">Raum A{i + 101}</h3>
+                              <h3 className="text-xl font-bold text-blue-600">Raum {room.code}</h3>
                               <div className="flex items-center text-muted-foreground mt-1">
                                 <MapPin className="h-4 w-4 mr-1" />
-                                <span>Gebäude A, {(i % 3) + 1}. Etage</span>
+                                <span>
+                                  Gebäude {room.building_code}, {room.floor}. Etage
+                                </span>
                               </div>
                             </div>
-                            <div className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">
-                              Frei
+                            <div
+                              className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                room.status === "frei" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {room.status === "frei" ? "Frei" : "Nicht verfügbar"}
                             </div>
                           </div>
 
                           <div className="grid grid-cols-2 gap-4 mb-4">
                             <div className="flex items-center">
                               <Clock className="h-4 w-4 text-muted-foreground mr-2" />
-                              <span>Frei bis 14:00 Uhr</span>
+                              <span>Verfügbarkeit folgt</span>
                             </div>
                             <div className="flex items-center">
                               <Users className="h-4 w-4 text-muted-foreground mr-2" />
-                              <span>{20 + i * 5} Sitzplätze</span>
+                              <span>{room.capacity} Sitzplätze</span>
                             </div>
                             <div className="flex items-center">
                               <Monitor className="h-4 w-4 text-muted-foreground mr-2" />
-                              <span>{i % 2 === 0 ? "Beamer vorhanden" : "Kein Beamer"}</span>
+                              <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
                             </div>
                             <div className="flex items-center">
                               <Wifi className="h-4 w-4 text-muted-foreground mr-2" />
@@ -148,11 +168,7 @@ export default function RoomsPage() {
 
                           <div className="flex justify-between items-center">
                             <div className="text-sm text-muted-foreground">
-                              {i % 3 === 0
-                                ? "2 Lerngruppen aktiv"
-                                : i % 3 === 1
-                                  ? "1 Lerngruppe aktiv"
-                                  : "Keine aktiven Lerngruppen"}
+                              Weitere Details folgen in der nächsten Version.
                             </div>
                             <Button variant="ghost" size="sm" className="gap-1">
                               Details <ChevronRight className="h-4 w-4" />
@@ -163,7 +179,6 @@ export default function RoomsPage() {
                     </CardContent>
                   </Card>
                 ))}
-              </div>
             </TabsContent>
 
             <TabsContent value="map" className="mt-0">

@@ -1,4 +1,7 @@
-from typing import List, TYPE_CHECKING
+from typing import Any, List, TYPE_CHECKING
+from uuid import UUID
+
+from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, field_validator
 
@@ -74,3 +77,30 @@ class ResetPasswordRequest(BaseModel):
     @classmethod
     def validate_new_password(cls, value: str) -> str:
         return validate_password_strength(value)
+
+
+class RoomOut(BaseModel):
+    room_id: UUID
+    code: str
+    building_code: str
+    floor: int
+    room_number: int
+    name: str | None
+    capacity: int
+    status: str
+    has_beamer: bool
+    has_hdmi: bool
+    has_hybrid: bool
+    image_url: str | None
+    location_note: str | None
+    map_coordinates: Any | None
+    description: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        orm_mode = True
+
+
+class RoomListResponse(BaseModel):
+    rooms: List[RoomOut]

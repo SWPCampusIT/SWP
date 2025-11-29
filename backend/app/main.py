@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.db.session import Base, engine
 from backend.db import models  # noqa: F401  # ensure models are imported
 from .auth.router import router as auth_router
+from .rooms.router import router as rooms_router
 
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 if _ENV_PATH.exists():
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
+app.include_router(rooms_router, prefix="/rooms", tags=["rooms"])
 
 @app.on_event("startup")
 def on_startup() -> None:
