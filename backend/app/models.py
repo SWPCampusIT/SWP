@@ -101,6 +101,24 @@ class RoomOut(BaseModel):
     class Config:
         orm_mode = True
 
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_status(cls, value: Any) -> str:
+        if hasattr(value, "value"):
+            return value.value
+        return str(value)
+
 
 class RoomListResponse(BaseModel):
     rooms: List[RoomOut]
+
+
+class BuildingHoursOut(BaseModel):
+    weekday: int
+    open_time: str
+    close_time: str
+
+
+class RoomDetailResponse(BaseModel):
+    room: RoomOut
+    building_hours: List[BuildingHoursOut]

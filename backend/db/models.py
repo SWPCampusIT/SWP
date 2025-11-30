@@ -1,4 +1,18 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, text, JSON
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+    JSON,
+    Enum,
+    Time,
+    SmallInteger,
+)
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -106,7 +120,11 @@ class Room(Base):
     room_number = Column(Integer, nullable=False)
     name = Column(String(100))
     capacity = Column(Integer, nullable=False, server_default=text("0"))
-    status = Column(String(50), nullable=False, server_default=text("'frei'"))
+    status = Column(
+        Enum("frei", "reserviert", "belegt", "gesperrt", "wartung", name="room_status", create_type=False),
+        nullable=False,
+        server_default=text("'frei'"),
+    )
     has_beamer = Column(Boolean, nullable=False, server_default=text("TRUE"))
     has_hdmi = Column(Boolean, nullable=False, server_default=text("TRUE"))
     has_hybrid = Column(Boolean, nullable=False, server_default=text("FALSE"))
@@ -116,3 +134,13 @@ class Room(Base):
     description = Column(String)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class BuildingHours(Base):
+    __tablename__ = "building_hours"
+
+    id = Column(Integer, primary_key=True)
+    building_code = Column(String(50), nullable=False, index=True)
+    weekday = Column(SmallInteger, nullable=False)  # 1 = Montag ... 7 = Sonntag
+    open_time = Column(Time, nullable=False)
+    close_time = Column(Time, nullable=False)

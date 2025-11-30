@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
@@ -15,10 +15,93 @@ import { CalendarIcon } from "lucide-react"
 
 interface RoomBookingFormProps {
   roomId: string
+  capacity?: number
+  buildingHours?: {
+    weekday: number
+    open_time: string
+    close_time: string
+  }[]
 }
 
-export default function RoomBookingForm({ roomId }: RoomBookingFormProps) {
+function weekdayFromDate(date: Date) {
+  const day = date.getDay()
+  return day === 0 ? 7 : day
+}
+
+function generateHourlySlots(open: string, close: string) {
+  const [openHour, openMinute] = open.split(":").map(Number)
+  const [closeHour, closeMinute] = close.split(":").map(Number)
+  const slots: string[] = []
+  let current = openHour * 60 + openMinute
+  const closeTotal = closeHour * 60 + closeMinute
+  while (current < closeTotal) {
+    const hours = Math.floor(current / 60)
+    const minutes = current % 60
+    slots.push(`${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`)
+    current += 60
+  }
+  return slots
+}
+
+function defaultHoursFor(weekday: number) {
+  if (weekday === 7) {
+    return null
+  }
+  return { open_time: "06:00", close_time: weekday === 6 ? "18:00" : "21:00" }
+}
+
+export default function RoomBookingForm({ roomId, capacity, buildingHours }: RoomBookingFormProps) {
   const [date, setDate] = useState<Date>()
+  const [availableTimes, setAvailableTimes] = useState<string[]>([])
+  const [startTime, setStartTime] = useState("")
+  const [endTime, setEndTime] = useState("")
+  const [currentCloseTime, setCurrentCloseTime] = useState<string | null>(null)
+  const [purpose, setPurpose] = useState("")
+  const [groupType, setGroupType] = useState("")
+  const [maxParticipants, setMaxParticipants] = useState("")
+
+  useEffect(() => {
+    if (!date) {
+      setAvailableTimes([])
+      setStartTime("")
+      setEndTime("")
+      setCurrentCloseTime(null)
+      return
+    }
+    const weekday = weekdayFromDate(date)
+    const hours = buildingHours?.find((entry) => entry.weekday === weekday) ?? defaultHoursFor(weekday)
+    if (!hours) {
+      setAvailableTimes([])
+      setStartTime("")
+      setEndTime("")
+      setCurrentCloseTime(null)
+      return
+    }
+    const slots = generateHourlySlots(hours.open_time, hours.close_time)
+    setAvailableTimes(slots)
+    setCurrentCloseTime(hours.close_time)
+    setStartTime("")
+    setEndTime("")
+  }, [date, buildingHours])
+
+  const startOptions = availableTimes
+  const endOptions = useMemo(() => {
+    if (!startTime) {
+      return []
+    }
+    const filtered = availableTimes.filter((slot) => slot > startTime)
+    if (currentCloseTime && currentCloseTime > startTime && !filtered.includes(currentCloseTime)) {
+      filtered.push(currentCloseTime)
+    }
+    return filtered.sort()
+  }, [availableTimes, currentCloseTime, startTime])
+
+  const participantOptions = useMemo(() => {
+    if (capacity && capacity > 0) {
+      return Array.from({ length: capacity }, (_, index) => index + 1)
+    }
+    return [5, 10, 15, 20, 25]
+  }, [capacity])
 
   return (
     <form className="space-y-4">
@@ -43,32 +126,32 @@ export default function RoomBookingForm({ roomId }: RoomBookingFormProps) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="start-time">Startzeit</Label>
-          <Select>
+          <Select value={startTime} onValueChange={setStartTime} disabled={startOptions.length < 1}>
             <SelectTrigger id="start-time">
               <SelectValue placeholder="Startzeit" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="8">08:00</SelectItem>
-              <SelectItem value="10">10:00</SelectItem>
-              <SelectItem value="12">12:00</SelectItem>
-              <SelectItem value="14">14:00</SelectItem>
-              <SelectItem value="16">16:00</SelectItem>
+              {startOptions.map((slot) => (
+                <SelectItem key={slot} value={slot}>
+                  {slot}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="end-time">Endzeit</Label>
-          <Select>
+          <Select value={endTime} onValueChange={setEndTime} disabled={endOptions.length < 1 || !startTime}>
             <SelectTrigger id="end-time">
               <SelectValue placeholder="Endzeit" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="10">10:00</SelectItem>
-              <SelectItem value="12">12:00</SelectItem>
-              <SelectItem value="14">14:00</SelectItem>
-              <SelectItem value="16">16:00</SelectItem>
-              <SelectItem value="18">18:00</SelectItem>
+              {endOptions.map((slot) => (
+                <SelectItem key={slot} value={slot}>
+                  {slot}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -76,7 +159,12 @@ export default function RoomBookingForm({ roomId }: RoomBookingFormProps) {
 
       <div className="space-y-2">
         <Label htmlFor="purpose">Verwendungszweck</Label>
-        <Input id="purpose" placeholder="z.B. Elektrotechnik - Probeklausur" />
+        <Input
+          id="purpose"
+          placeholder="z.B. Elektrotechnik - Probeklausur"
+          value={purpose}
+          onChange={(event) => setPurpose(event.target.value)}
+        />
       </div>
 
       <div className="space-y-2">
@@ -86,7 +174,7 @@ export default function RoomBookingForm({ roomId }: RoomBookingFormProps) {
 
       <div className="space-y-2">
         <Label htmlFor="group-type">Art der Gruppe</Label>
-        <Select>
+        <Select value={groupType} onValueChange={setGroupType} disabled={startOptions.length < 1}>
           <SelectTrigger id="group-type">
             <SelectValue placeholder="Wähle eine Option" />
           </SelectTrigger>
@@ -100,16 +188,20 @@ export default function RoomBookingForm({ roomId }: RoomBookingFormProps) {
 
       <div className="space-y-2">
         <Label htmlFor="max-participants">Maximale Teilnehmerzahl</Label>
-        <Select>
+        <Select
+          value={maxParticipants}
+          onValueChange={setMaxParticipants}
+          disabled={participantOptions.length === 0 || startOptions.length < 1}
+        >
           <SelectTrigger id="max-participants">
             <SelectValue placeholder="Wähle eine Option" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="5">5 Teilnehmer</SelectItem>
-            <SelectItem value="10">10 Teilnehmer</SelectItem>
-            <SelectItem value="15">15 Teilnehmer</SelectItem>
-            <SelectItem value="20">20 Teilnehmer</SelectItem>
-            <SelectItem value="25">25 Teilnehmer</SelectItem>
+            {participantOptions.map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {value} Teilnehmer
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

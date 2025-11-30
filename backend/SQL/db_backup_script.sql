@@ -94,6 +94,14 @@ CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
 --damit UIDs korrekt generiert werden koennen
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'room_status') THEN
+        CREATE TYPE room_status AS ENUM ('frei', 'reserviert', 'belegt', 'gesperrt', 'wartung');
+    END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS public.rooms (
     room_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     code TEXT NOT NULL,
@@ -102,7 +110,7 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     room_number SMALLINT NOT NULL,
     name TEXT,
     capacity SMALLINT NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'frei',
+    status room_status NOT NULL DEFAULT 'frei',
     has_beamer BOOLEAN NOT NULL DEFAULT false,
     has_hdmi BOOLEAN NOT NULL DEFAULT false,
     has_hybrid BOOLEAN NOT NULL DEFAULT false,
@@ -114,6 +122,66 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_rooms_code UNIQUE (code)
 );
+
+CREATE TABLE IF NOT EXISTS public.building_hours (
+    id SERIAL PRIMARY KEY,
+    building_code TEXT NOT NULL,
+    weekday SMALLINT NOT NULL CHECK (weekday BETWEEN 1 AND 7),
+    open_time TIME NOT NULL,
+    close_time TIME NOT NULL,
+    CONSTRAINT uq_building_hours UNIQUE (building_code, weekday)
+);
+
+INSERT INTO public.building_hours (building_code, weekday, open_time, close_time) VALUES
+    ('A', 1, '06:00', '21:00'),
+    ('A', 2, '06:00', '21:00'),
+    ('A', 3, '06:00', '21:00'),
+    ('A', 4, '06:00', '21:00'),
+    ('A', 5, '06:00', '21:00'),
+    ('A', 6, '06:00', '18:00'),
+    ('B', 1, '06:00', '21:00'),
+    ('B', 2, '06:00', '21:00'),
+    ('B', 3, '06:00', '21:00'),
+    ('B', 4, '06:00', '21:00'),
+    ('B', 5, '06:00', '21:00'),
+    ('B', 6, '06:00', '18:00'),
+    ('C', 1, '06:00', '21:00'),
+    ('C', 2, '06:00', '21:00'),
+    ('C', 3, '06:00', '21:00'),
+    ('C', 4, '06:00', '21:00'),
+    ('C', 5, '06:00', '21:00'),
+    ('C', 6, '06:00', '18:00'),
+    ('D', 1, '06:00', '21:00'),
+    ('D', 2, '06:00', '21:00'),
+    ('D', 3, '06:00', '21:00'),
+    ('D', 4, '06:00', '21:00'),
+    ('D', 5, '06:00', '21:00'),
+    ('D', 6, '06:00', '18:00'),
+    ('E', 1, '06:00', '21:00'),
+    ('E', 2, '06:00', '21:00'),
+    ('E', 3, '06:00', '21:00'),
+    ('E', 4, '06:00', '21:00'),
+    ('E', 5, '06:00', '21:00'),
+    ('E', 6, '06:00', '18:00'),
+    ('F', 1, '06:00', '21:00'),
+    ('F', 2, '06:00', '21:00'),
+    ('F', 3, '06:00', '21:00'),
+    ('F', 4, '06:00', '21:00'),
+    ('F', 5, '06:00', '21:00'),
+    ('F', 6, '06:00', '18:00'),
+    ('H', 1, '07:00', '21:00'),
+    ('H', 2, '07:00', '21:00'),
+    ('H', 3, '07:00', '21:00'),
+    ('H', 4, '07:00', '21:00'),
+    ('H', 5, '07:00', '21:00'),
+    ('BlueBox', 1, '00:00', '24:00'),
+    ('BlueBox', 2, '00:00', '24:00'),
+    ('BlueBox', 3, '00:00', '24:00'),
+    ('BlueBox', 4, '00:00', '24:00'),
+    ('BlueBox', 5, '00:00', '24:00'),
+    ('BlueBox', 6, '00:00', '24:00'),
+    ('BlueBox', 7, '00:00', '24:00')
+ON CONFLICT (building_code, weekday) DO NOTHING;
 
 -- Berechtigungen
 -- Ensure privileges include the new table for the app role. <= muss zusaetzlich inkludiert werden, da diese Rolle beim Anlegen nur Rechte auf die bereits existierenden Tabellen erhalten hat
