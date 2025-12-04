@@ -2,11 +2,14 @@ import { NextResponse } from "next/server"
 
 const BACKEND_API_URL = process.env.BACKEND_API_URL || "http://localhost:8000"
 
+type RoomApiParams = Promise<{ code: string }>
+
 export async function GET(
   _req: Request,
-  { params }: { params: { code: string } },
+  { params }: { params: RoomApiParams },
 ) {
-  const response = await fetch(`${BACKEND_API_URL}/rooms/${encodeURIComponent(params.code)}`, {
+  const { code } = await params
+  const response = await fetch(`${BACKEND_API_URL}/rooms/${encodeURIComponent(code)}`, {
     method: "GET",
     cache: "no-store",
   })

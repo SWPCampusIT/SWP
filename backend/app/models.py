@@ -1,9 +1,9 @@
-from typing import Any, List, TYPE_CHECKING
+from typing import Any, List, TYPE_CHECKING, Literal
 from uuid import UUID
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, field_validator, Field
 
 from backend.app.auth.password_policy import validate_password_strength
 
@@ -122,3 +122,64 @@ class BuildingHoursOut(BaseModel):
 class RoomDetailResponse(BaseModel):
     room: RoomOut
     building_hours: List[BuildingHoursOut]
+
+
+class BookingInviteIn(BaseModel):
+    email: EmailStr
+    full_name: str | None = None
+
+
+class BookingInviteOut(BaseModel):
+    invite_id: int
+    invite_code: UUID
+    invitee_email: EmailStr
+    invitee_name: str | None
+    status: str
+
+    class Config:
+        orm_mode = True
+
+
+class RoomBookingCreate(BaseModel):
+    room_code: str
+    start_time: datetime
+    end_time: datetime
+    purpose: str
+    description: str | None = None
+    group_type: Literal["private", "public", "course"]
+    max_participants: int
+    invites: List[BookingInviteIn] = Field(default_factory=list)
+
+    @field_validator("purpose")
+    @classmethod
+    def validate_purpose(cls, value: str) -> str:
+        if not value or len(value.strip()) < 4:
+            raise ValueError("Verwendungszweck muss mindestens 4 Zeichen haben.")
+        return value.strip()
+
+    @field_validator("max_participants")
+    @classmethod
+    def validate_participants(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("Teilnehmerzahl muss positiv sein.")
+        return value
+
+
+class RoomBookingOut(BaseModel):
+    booking_id: UUID
+    room: RoomOut
+    start_time: datetime
+    end_time: datetime
+    purpose: str
+    description: str | None
+    group_type: str
+    max_participants: int
+    status: str
+    invites: List[BookingInviteOut]
+
+    class Config:
+        orm_mode = True
+
+
+class RoomBookingListResponse(BaseModel):
+    bookings: List[RoomBookingOut]

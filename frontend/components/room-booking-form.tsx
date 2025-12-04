@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { FormEvent, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
@@ -12,9 +12,10 @@ import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { de } from "date-fns/locale"
 import { CalendarIcon } from "lucide-react"
+import { useToast } from "@/components/ui/use-toast"
 
 interface RoomBookingFormProps {
-  roomId: string
+  roomCode: string
   capacity?: number
   buildingHours?: {
     weekday: number
@@ -47,18 +48,37 @@ function defaultHoursFor(weekday: number) {
   if (weekday === 7) {
     return null
   }
-  return { open_time: "06:00", close_time: weekday === 6 ? "18:00" : "21:00" }
+  return { open_time: "06:00", close_time: "18:00" }
 }
 
-export default function RoomBookingForm({ roomId, capacity, buildingHours }: RoomBookingFormProps) {
+type InviteDraft = {
+  id: string
+  email: string
+  fullName?: string
+}
+
+function combineDateTime(date: Date, time: string) {
+  const [hour, minute] = time.split(":").map(Number)
+  const combined = new Date(date)
+  combined.setHours(hour, minute, 0, 0)
+  return combined.toISOString()
+}
+
+export default function RoomBookingForm({ roomCode, capacity, buildingHours }: RoomBookingFormProps) {
   const [date, setDate] = useState<Date>()
   const [availableTimes, setAvailableTimes] = useState<string[]>([])
   const [startTime, setStartTime] = useState("")
   const [endTime, setEndTime] = useState("")
   const [currentCloseTime, setCurrentCloseTime] = useState<string | null>(null)
   const [purpose, setPurpose] = useState("")
+  const [description, setDescription] = useState("")
   const [groupType, setGroupType] = useState("")
   const [maxParticipants, setMaxParticipants] = useState("")
+  const [invites, setInvites] = useState<InviteDraft[]>([])
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [inviteName, setInviteName] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const { toast } = useToast()
 
   useEffect(() => {
     if (!date) {
@@ -103,8 +123,115 @@ export default function RoomBookingForm({ roomId, capacity, buildingHours }: Roo
     return [5, 10, 15, 20, 25]
   }, [capacity])
 
+  const addInvite = () => {
+    if (!inviteEmail) {
+      toast({
+        title: "E-Mail erforderlich",
+        description: "Bitte gib eine E-Mail-Adresse für den Teilnehmer an.",
+        variant: "destructive",
+      })
+      return
+    }
+    const normalized = inviteEmail.trim().toLowerCase()
+    if (invites.some((entry) => entry.email === normalized)) {
+      toast({
+        title: "Bereits hinzugefügt",
+        description: "Diese E-Mail wurde schon eingeladen.",
+      })
+      return
+    }
+    const newId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2)
+    setInvites((prev) => [
+      ...prev,
+      {
+        id: newId,
+        email: normalized,
+        fullName: inviteName.trim() || undefined,
+      },
+    ])
+    setInviteEmail("")
+    setInviteName("")
+  }
+
+  const removeInvite = (id: string) => {
+    setInvites((prev) => prev.filter((entry) => entry.id !== id))
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!date || !startTime || !endTime || !purpose || !groupType || !maxParticipants) {
+      toast({
+        title: "Bitte Formular prüfen",
+        description: "Alle Pflichtfelder müssen ausgefüllt sein.",
+        variant: "destructive",
+      })
+      return
+    }
+    const participants = parseInt(maxParticipants, 10)
+    if (Number.isNaN(participants)) {
+      toast({
+        title: "Teilnehmerzahl ungültig",
+        description: "Bitte wähle eine gültige Teilnehmerzahl.",
+        variant: "destructive",
+      })
+      return
+    }
+    const payload = {
+      room_code: roomCode,
+      start_time: combineDateTime(date, startTime),
+      end_time: combineDateTime(date, endTime),
+      purpose,
+      description: description.trim() ? description.trim() : null,
+      group_type: groupType,
+      max_participants: participants,
+      invites: invites.map((invite) => ({
+        email: invite.email,
+        full_name: invite.fullName,
+      })),
+    }
+    setSubmitting(true)
+    try {
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      })
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null)
+        throw new Error(errorBody?.detail || "Buchung konnte nicht erstellt werden.")
+      }
+      toast({
+        title: "Buchung erstellt",
+        description: "Der Raum wurde erfolgreich reserviert.",
+      })
+      setInvites([])
+      setInviteEmail("")
+      setInviteName("")
+      setPurpose("")
+      setDescription("")
+      setGroupType("")
+      setMaxParticipants("")
+      setDate(undefined)
+      setStartTime("")
+      setEndTime("")
+    } catch (error) {
+      toast({
+        title: "Fehler",
+        description: error instanceof Error ? error.message : "Unbekannter Fehler bei der Buchung.",
+        variant: "destructive",
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
-    <form className="space-y-4">
+    <form className="space-y-4" onSubmit={handleSubmit}>
       <div className="space-y-2">
         <Label htmlFor="date">Datum</Label>
         <Popover>
@@ -169,7 +296,12 @@ export default function RoomBookingForm({ roomId, capacity, buildingHours }: Roo
 
       <div className="space-y-2">
         <Label htmlFor="description">Beschreibung (optional)</Label>
-        <Textarea id="description" placeholder="Beschreibe deine Veranstaltung..." />
+        <Textarea
+          id="description"
+          placeholder="Beschreibe deine Veranstaltung..."
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
       </div>
 
       <div className="space-y-2">
@@ -206,8 +338,45 @@ export default function RoomBookingForm({ roomId, capacity, buildingHours }: Roo
         </Select>
       </div>
 
-      <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700">
-        Raum buchen
+      <div className="space-y-2">
+        <Label>Teilnehmende einladen</Label>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <Input
+            type="email"
+            placeholder="E-Mail"
+            value={inviteEmail}
+            onChange={(event) => setInviteEmail(event.target.value)}
+          />
+          <div className="flex gap-2">
+            <Input
+              placeholder="Name (optional)"
+              value={inviteName}
+              onChange={(event) => setInviteName(event.target.value)}
+            />
+            <Button type="button" variant="outline" onClick={addInvite}>
+              Hinzufügen
+            </Button>
+          </div>
+        </div>
+        {invites.length > 0 && (
+          <div className="space-y-2 rounded-md border p-3 text-sm">
+            {invites.map((invite) => (
+              <div key={invite.id} className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium">{invite.email}</p>
+                  {invite.fullName && <p className="text-muted-foreground">{invite.fullName}</p>}
+                </div>
+                <Button type="button" variant="ghost" size="sm" onClick={() => removeInvite(invite.id)}>
+                  Entfernen
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Button type="submit" disabled={submitting} className="w-full bg-blue-600 hover:bg-blue-700">
+        {submitting ? "Buchung wird erstellt..." : "Raum buchen"}
       </Button>
     </form>
   )

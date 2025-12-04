@@ -44,8 +44,11 @@ async function fetchRoom(code: string): Promise<RoomDetail | null> {
   return res.json()
 }
 
-export default async function RoomDetailPage({ params }: { params: { code: string } }) {
-  const payload = await fetchRoom(params.code)
+type RoomPageParams = Promise<{ code: string }>
+
+export default async function RoomDetailPage({ params }: { params: RoomPageParams }) {
+  const { code } = await params
+  const payload = await fetchRoom(code)
   if (!payload?.room) {
     notFound()
   }
@@ -222,7 +225,7 @@ export default async function RoomDetailPage({ params }: { params: { code: strin
               <CardDescription>Reserviere diesen Raum für deine Veranstaltung</CardDescription>
             </CardHeader>
             <CardContent>
-              <RoomBookingForm roomId={room.code} capacity={room.capacity} buildingHours={buildingHours} />
+              <RoomBookingForm roomCode={room.code} capacity={room.capacity} buildingHours={buildingHours} />
             </CardContent>
           </Card>
 

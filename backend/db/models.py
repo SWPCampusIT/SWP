@@ -45,6 +45,7 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    room_bookings = relationship("RoomBooking", back_populates="user")
 
 
 class Role(Base):
@@ -134,6 +135,7 @@ class Room(Base):
     description = Column(String)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    bookings = relationship("RoomBooking", back_populates="room", cascade="all, delete-orphan")
 
 
 class BuildingHours(Base):
@@ -144,3 +146,54 @@ class BuildingHours(Base):
     weekday = Column(SmallInteger, nullable=False)  # 1 = Montag ... 7 = Sonntag
     open_time = Column(Time, nullable=False)
     close_time = Column(Time, nullable=False)
+
+
+class RoomBooking(Base):
+    __tablename__ = "room_bookings"
+
+    booking_id = Column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    room_id = Column(UUID(as_uuid=True), ForeignKey("rooms.room_id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    start_time = Column(DateTime(timezone=True), nullable=False, index=True)
+    end_time = Column(DateTime(timezone=True), nullable=False, index=True)
+    purpose = Column(String(255), nullable=False)
+    description = Column(String)
+    group_type = Column(String(50), nullable=False)
+    max_participants = Column(Integer, nullable=False)
+    status = Column(
+        Enum(
+            "requested",
+            "confirmed",
+            "cancelled",
+            "completed",
+            "rejected",
+            name="booking_status",
+            create_type=False,
+        ),
+        nullable=False,
+        server_default=text("'requested'"),
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    room = relationship("Room", back_populates="bookings", lazy="joined")
+    user = relationship("User", back_populates="room_bookings")
+    invites = relationship("RoomBookingInvite", back_populates="booking", cascade="all, delete-orphan", lazy="joined")
+
+
+class RoomBookingInvite(Base):
+    __tablename__ = "room_booking_invites"
+
+    invite_id = Column(Integer, primary_key=True, index=True)
+    booking_id = Column(UUID(as_uuid=True), ForeignKey("room_bookings.booking_id", ondelete="CASCADE"), nullable=False)
+    invitee_email = Column(String(255), nullable=False, index=True)
+    invitee_name = Column(String(255))
+    invite_code = Column(UUID(as_uuid=True), nullable=False, server_default=func.gen_random_uuid())
+    status = Column(
+        Enum("pending", "accepted", "declined", "cancelled", name="booking_invite_status", create_type=False),
+        nullable=False,
+        server_default=text("'pending'"),
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    booking = relationship("RoomBooking", back_populates="invites")

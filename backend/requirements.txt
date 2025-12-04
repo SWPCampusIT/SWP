@@ -11,3 +11,4 @@ bcrypt==4.0.1
 python-dotenv
 requests
 beautifulsoup4
+tzdata
