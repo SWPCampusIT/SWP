@@ -1,3 +1,49 @@
+
+# Anleitung STARTEN DES PROJEKTS ab 06.12.2025
+
+## Linux (native)
+
+### Voraussetzungen
+- **Python 3.13.7** (zwigend via `altinstall` = Befehl zum ausführen muss python3.13 lauten! + mit python3.13 --version => 3.13.7, überprüfen!). Das Skript legt automatisch `backend/.venv` an.
+- **Node.js inkl. npm** (LTS-Version genügt). `npm install` läuft automatisch im Frontend.
+- **Docker** inkl. laufendem Daemon. Standardmäßig wird der Benutzer in der Gruppe `docker` erwartet (`sudo usermod -aG docker <user>` und danach `newgrp docker` ausführen).
+- **curl + tar** (werden von `start-dev.sh` genutzt, um Mailpit herunterzuladen). Mailpit selbst wird automatisch nach `tools/mailpit/` installiert.
+- **Zugriff auf das Repository** inklusive `backend/.env` mit einer lokalen `DATABASE_URL`.
+
+### Start / Stop
+1. Repository klonen/öffnen und ins Projektverzeichnis wechseln.
+2. `./scripts/start-dev.sh` ausführen. Das Skript
+   - erstellt/aktualisiert die virtuelle Python-Umgebung,
+   - führt `pip install` und `npm install` (falls nötig) aus,
+   - startet Docker-Postgres, Mailpit, Backend & Frontend in separaten Terminals.
+3. Wenn man beenden möchte: `./scripts/stop-dev.sh`. Dadurch werden
+   - alle Prozesse beendet und Terminalfenster geschlossen,
+   - der aktuelle Datenbankstand nach `backend/SQL/db_seed_data.sql` exportiert,
+   - der Postgres-Container sauber gestoppt.
+
+## Windows (WSL2)
+
+### Voraussetzungen
+- **WSL2 mit einer Linux-Distribution** (z. B. Ubuntu) und Zugriff auf das Repository innerhalb dieser Distro.
+- **WSL-Zugriff auf den Docker-Daemon**: Docker Desktop öffnen → *Settings → Resources → WSL integration* → gewünschte Distribution aktivieren und optional „Enable integration with my default WSL distro“ einschalten. Anschließend Docker Desktop neu starten lassen und in der WSL-Shell mit `docker ps` prüfen, ob der Zugriff funktioniert.
+- **Docker Desktop für Windows** mit aktivierter WSL-Integration für die verwendete Distro. Docker Desktop muss laufen, bevor die Skripte gestartet werden.
+- Innerhalb der WSL-Distro dieselben Pakete wie oben: Python 3.13.7, Node.js/npm, curl/tar. Mailpit wird auch hier automatisch nach `tools/mailpit/` entpackt.
+- `.env` im Repo muss auf die lokale Datenbank (`postgresql://…@localhost:5433/mydb`) zeigen.
+
+
+### Start / Stop
+1. Docker Desktop starten und sicherstellen, dass die WSL-Integration für die gewünschte Distro aktiviert ist.
+2. WSL-Terminal öffnen, ins Projektverzeichnis wechseln.
+3. `./scripts/start-dev.sh` innerhalb von WSL ausführen (gleiches Verhalten wie unter Linux).
+4. Zum Beenden `./scripts/stop-dev.sh` in WSL ausführen – damit werden die Prozesse beendet, der Seed-Dump aktualisiert und der Docker-Container gestoppt.
+
+
+### Noch nicht umgesetzt
+> Hinweis: Die PowerShell-Skripte (`scripts/start-dev.ps1`, `scripts/setup-local-db.ps1`) können weiterhin genutzt werden, sind jedoch funktional identisch zu den Bash-Versionen. Unter Windows empfehlen wir den WSL-Weg, damit keine Unterschiede zwischen den Umgebungen entstehen.
+
+
+# Aufbau des Projekts:
+
 # Aufgaben:
 
 Alle aktuellen Aufgaben werden in ***SWP-Funktionalitäten.md*** hier in diesem Repo zu finden sein.
@@ -74,5 +120,4 @@ Script zum starten gibt hierzu automatisch Hinweise wenn im Backend oder Fronted
 ### Hinweis:
 .tsx = TypeScript mit React-Komponenten(JSX + Typen?)
 .ts = reine TypeScript-Datei (nur Logik)
-
 
