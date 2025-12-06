@@ -1,6 +1,25 @@
 
 # Anleitung STARTEN DES PROJEKTS ab 06.12.2025
 
+## Windows
+
+- PowerShell im Projektverzeichnis öffnen
+- Docker Desktop starten und warten, bis der Daemon läuft, sonst können die Skripte keinen Container anlegen.
+- `.\scripts\start-dev.ps1` ausführen 
+
+- Zum Beenden **immer** `.\scripts\stop-dev.ps1` verwenden. Dadurch werden Backend-/Frontend-Terminals geschlossen, der Docker-Container gestoppt und – wichtig – der aktuelle Datenbankstand in `backend/SQL/db_seed_data.sql` geschrieben. Nur so bleibt dein lokales Seed-File aktuell.
+
+## Datenbank
+
+- **pgAdmin-Verbindung** (nach `start-dev.sh` oder `start-dev.ps1`):
+  1. Add new Server.
+  2. Host: `localhost`
+  3. Port: `5433` (wird vom Script auf den Container weitergeleitet)
+  4. Maintenance DB / Database: `mydb`
+  5. Username: `postgres`
+  6. Passwort: `postgres` (oder eigene Werte, falls du die Umgebungsvariablen geändert hast)
+- Nach jedem `stop-dev` findest du den aktuellen Seed-Dump unter `backend/SQL/db_seed_data.sql`
+
 ## Linux (native)
 
 ### Voraussetzungen
@@ -21,14 +40,6 @@
    - der aktuelle Datenbankstand nach `backend/SQL/db_seed_data.sql` exportiert,
    - der Postgres-Container sauber gestoppt.
 
-## Windows (WSL2)
-
-### Voraussetzungen
-- **WSL2 mit einer Linux-Distribution** (z. B. Ubuntu) und Zugriff auf das Repository innerhalb dieser Distro.
-- **WSL-Zugriff auf den Docker-Daemon**: Docker Desktop öffnen → *Settings → Resources → WSL integration* → gewünschte Distribution aktivieren und optional „Enable integration with my default WSL distro“ einschalten. Anschließend Docker Desktop neu starten lassen und in der WSL-Shell mit `docker ps` prüfen, ob der Zugriff funktioniert.
-- **Docker Desktop für Windows** mit aktivierter WSL-Integration für die verwendete Distro. Docker Desktop muss laufen, bevor die Skripte gestartet werden.
-- Innerhalb der WSL-Distro dieselben Pakete wie oben: Python 3.13.7, Node.js/npm, curl/tar. Mailpit wird auch hier automatisch nach `tools/mailpit/` entpackt.
-- `.env` im Repo muss auf die lokale Datenbank (`postgresql://…@localhost:5433/mydb`) zeigen.
 
 
 ### Start / Stop

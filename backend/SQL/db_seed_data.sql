@@ -1,11 +1,9 @@
---
+﻿--
 -- PostgreSQL database dump
 --
 
-\restrict 820gab6H0BfwcUDlBSTIeMOWRfjsA13naDyeDf9ehqTSOgiAWLbasbLAnWbZFbC
-
--- Dumped from database version 15.15 (Debian 15.15-1.pgdg13+1)
--- Dumped by pg_dump version 15.15 (Debian 15.15-1.pgdg13+1)
+-- Dumped from database version 15.13 (Debian 15.13-1.pgdg120+1)
+-- Dumped by pg_dump version 15.13 (Debian 15.13-1.pgdg120+1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -79,12 +77,14 @@ INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (1, 'test@stud.hs-bochum.de', '$2b$12$H0gKvHBU.0FED8r4CcXRwueVqHcZdIx9OIkwXonBzJdURsMCBmSvi', 'Test', NULL, true, false, 0, '2025-12-06 19:39:12.923263+00', '2025-12-06 19:42:27.560466+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (2, 'test1@stud.hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'Test', NULL, true, false, 0, '2025-12-06 19:43:41.714747+00', '2025-12-06 19:45:23.419637+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (3, 'christian.scheffer@hs-bochum.de', '$2b$12$4h/Plv0ALwHPYLn3NGG.ke3neeLzQwlArfV1fS9VmV8j6ONKdAioi', 'Christian', 'Scheffer', true, false, 0, '2025-12-06 19:46:55.839053+00', '2025-12-06 19:47:02.414317+00');
+INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (4, 'test3@stud.hs-bochum.de', '$2b$12$ug7.1Egj7K0ELGWVp5qItuTQzXSY2gQETKTDkKbfABDf0NgV.tKwq', 'Test', NULL, false, false, 0, '2025-12-06 22:33:47.732934+00', '2025-12-06 22:33:47.732934+00');
 
 
 --
 -- Data for Name: email_verifications; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
+INSERT INTO public.email_verifications (id, user_id, token, created_at, expires_at, consumed_at) VALUES (5, 4, 'J2qurhhyeSmZsZuoKuFvU3CXuwCbkCfJt2imrYeR3w6CEDG5lktzUxHVhOZF4Cf5', '2025-12-06 22:33:47.537383+00', '2025-12-06 23:33:53.423721+00', NULL);
 
 
 --
@@ -108,15 +108,15 @@ INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, sc
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (95, 'Rolf Biesenbach', 'rolf.biesenbach@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (96, 'Henrik Blunck', 'henrik.blunck@hs-bochum.de', 'Prof. Dr. rer. nat.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (97, 'Burkhard Bock', 'burkhard.bock@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (98, 'Daniela Böing', 'daniela.boeing@hs-bochum.de', 'B.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (98, 'Daniela B?ing', 'daniela.boeing@hs-bochum.de', 'B.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (99, 'Patrick Bosselmann', 'patrick.bosselmann@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (100, 'Katrin Brabender', 'katrin.brabender@hs-bochum.de', 'Prof. Dr. rer. nat.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (101, 'Fabian Büdding', 'fabian.buedding@hs-bochum.de', 'M. Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (102, 'Thao Bùi', 'thao.bui@hs-bochum.de', 'Dipl.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (101, 'Fabian B?dding', 'fabian.buedding@hs-bochum.de', 'M. Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (102, 'Thao B?i', 'thao.bui@hs-bochum.de', 'Dipl.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (103, 'Edmund Coersmeier', 'edmund.coersmeier@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (104, 'Uwe Dahlmann', 'uwe.dahlmann@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (105, 'Surya Kumar Devarajan', 'surya.devarajan@hs-bochum.de', 'M.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (106, 'Christian Düntgen', 'christian.duentgen@hs-bochum.de', 'Dipl.-Inform.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (106, 'Christian D?ntgen', 'christian.duentgen@hs-bochum.de', 'Dipl.-Inform.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (107, 'Santiago Eduardo', 'santiago.eduardo@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (108, 'Emmanuel Effah', 'emmanuel.effah@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (109, 'Jan Falkenhain', 'jan.falkenhain@hs-bochum.de', 'Dipl.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
@@ -127,24 +127,24 @@ INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, sc
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (114, 'Josefine Rose Habermehl', 'josefine.habermehl@hs-bochum.de', 'M.A., M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (115, 'Noman Hanifa', 'noman.hanifa@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (116, 'Michelle Hoffmann', 'michelle.hoffmann@hs-bochum.de', 'M.A.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (117, 'Ellen Höhner', 'ellen.hoehner@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (117, 'Ellen H?hner', 'ellen.hoehner@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (118, 'Sylvia Illberger', 'sylvia.illberger@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (119, 'Aizhan Ilyassova', 'aizhan.ilyassova@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (120, 'Annette Elisabeth Jobst', 'annette.jobst@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (121, 'Stefan Jonker', 'stefan.jonker@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (122, 'Andreas Koch', 'andreas.koch@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (123, 'Carsten Köhn', 'carsten.koehn@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (124, 'Ralf Koyro', 'ralf.koyro@hs-bochum.de', 'Dipl.-Kulturpäd.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (125, 'Lisa Kränke', 'lisa.kraenke@hs-bochum.de', 'M.A.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (123, 'Carsten K?hn', 'carsten.koehn@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (124, 'Ralf Koyro', 'ralf.koyro@hs-bochum.de', 'Dipl.-Kulturp?d.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (125, 'Lisa Kr?nke', 'lisa.kraenke@hs-bochum.de', 'M.A.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (126, 'Simeon Kremzow-Tennie', 'simeon.kremzow-tennie@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (127, 'Dominik Kuckuk', 'dominik.kuckuk@hs-bochum.de', 'B.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (128, 'Leon Kühne', 'leon.kuehne@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (129, 'Götz Lipphardt', 'goetz.lipphardt@hs-bochum.de', 'Prof. Dr.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (130, 'Rainer Lütticke', 'rainer.luetticke@hs-bochum.de', 'Prof. Dr. rer. nat.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (128, 'Leon K?hne', 'leon.kuehne@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (129, 'G?tz Lipphardt', 'goetz.lipphardt@hs-bochum.de', 'Prof. Dr.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (130, 'Rainer L?tticke', 'rainer.luetticke@hs-bochum.de', 'Prof. Dr. rer. nat.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (131, 'Anja Manhoff', 'anja.manhoff@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (132, 'Haydar Mecit', 'haydar.mecit@hs-bochum.de', 'Prof. Dr.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (133, 'Mansi Mehta', 'mansi.mehta@hs-bochum.de', 'B.A.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (134, 'Stefan Müller-Schneiders', 'stefan.mueller-schneiders@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (134, 'Stefan M?ller-Schneiders', 'stefan.mueller-schneiders@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (135, 'Martin Neuwirth', 'martin.neuwirth@hs-bochum.de', 'M.Sc., M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (136, 'Andre Nieland', 'andre.nieland@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (137, 'Ursula Oesing', 'ursula.oesing@hs-bochum.de', 'Prof. Dr. rer. nat.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
@@ -159,17 +159,17 @@ INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, sc
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (146, 'Alexej Reiner', 'alexej.reiner@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (147, 'Jan-Marc Reinhardt', 'jan-marc.reinhardt@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (148, 'Wolf Ritschel', 'wolf.ritschel@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (149, 'Stefan Rohkämper', 'stefan.rohkaemper@hs-bochum.de', 'Dipl.-Ing. (FH), M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (150, 'Holger Röhrig', 'holger.roehrig@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (149, 'Stefan Rohk?mper', 'stefan.rohkaemper@hs-bochum.de', 'Dipl.-Ing. (FH), M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (150, 'Holger R?hrig', 'holger.roehrig@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (151, 'Paul Rotthues', 'paul.rotthues@hs-bochum.de', 'M. Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (152, 'Christian Scheffer', 'christian.scheffer@hs-bochum.de', 'Prof. Dr.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (153, 'Lilia Scheliga', 'lilia.scheliga@hs-bochum.de', 'M.A.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (154, 'Michael Schugt', 'michael.schugt@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (155, 'Michael Schulz', 'michael.schulz@hs-bochum.de', 'B.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (156, 'Niklas Schütrumpf', 'niklas.schuetrumpf@hs-bochum.de', 'B. Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (156, 'Niklas Sch?trumpf', 'niklas.schuetrumpf@hs-bochum.de', 'B. Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (157, 'Felix Schwarz', 'felix.schwarz@hs-bochum.de', 'B.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (158, 'Petra Schweizer-Ries', 'petra.schweizer-ries@hs-bochum.de', 'Prof. Dr.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (159, 'André Schwerdt', 'andre.schwerdt@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (159, 'Andr? Schwerdt', 'andre.schwerdt@hs-bochum.de', NULL, 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (160, 'Ludwig Schwoerer', 'ludwig.schwoerer@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (161, 'Semih Severengiz', 'semih.severengiz@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (162, 'Kerstin Siebert', 'kerstin.siebert@hs-bochum.de', 'Prof. Dr.-Ing.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
@@ -181,9 +181,9 @@ INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, sc
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (168, 'Loredana Tiedke', 'loredana.tiedke@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (169, 'Anja Trass', 'anja.trass@hs-bochum.de', 'Dipl.-Soz.Wiss.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (170, 'Lisa Trautmann', 'lisa.trautmann@hs-bochum.de', 'M.Sc.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (171, 'Anna Voß', 'anna.voss@hs-bochum.de', 'B.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (172, 'Stephan Wallaschkowski', 'stephan.wallaschkowski@hs-bochum.de', 'Dipl.-Ök.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
-INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (173, 'Norman-André Walorski', 'norman-andre.walorski@hs-bochum.de', 'B.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (171, 'Anna Vo?', 'anna.voss@hs-bochum.de', 'B.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (172, 'Stephan Wallaschkowski', 'stephan.wallaschkowski@hs-bochum.de', 'Dipl.-?k.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
+INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (173, 'Norman-Andr? Walorski', 'norman-andre.walorski@hs-bochum.de', 'B.Eng.', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 INSERT INTO public.prof_validierung (id, full_name, email, title, source_url, scraped_at) VALUES (174, 'Ulrich Witte', 'ulrich.witte@hs-bochum.de', 'Dipl.-Ing. (FH)', 'https://www.hochschule-bochum.de/fbe/team/alle-personen/', '2025-12-06 19:46:55.4486+00');
 
 
@@ -356,7 +356,7 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('3c68a2b9-2a30-48ba-b714-3dafe2728011', 'C7-10', 'C', 7, 10, 'C7-10', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('b253d02c-0cc2-428c-8591-c4ac7b3aef25', 'D3-15', 'D', 3, 15, 'D3-15', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('72600b5d-c021-4ead-a52a-c227ac122ebf', 'C1-16', 'C', 1, 16, 'C1-16', 42, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
-INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('a940318e-93a8-467c-a66f-87cd650a4aac', 'X0-LOCK', 'X', 0, 0, 'Gesperrter Musterraum', 20, 'gesperrt', false, false, false, NULL, 'Nur zur Demonstration', NULL, 'Dummy-Raum für gesperrte Zustände', '2025-12-06 17:53:39.443399+00', '2025-12-06 17:53:39.443399+00');
+INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('a940318e-93a8-467c-a66f-87cd650a4aac', 'X0-LOCK', 'X', 0, 0, 'Gesperrter Musterraum', 20, 'gesperrt', false, false, false, NULL, 'Nur zur Demonstration', NULL, 'Dummy-Raum f?r gesperrte Zust?nde', '2025-12-06 17:53:39.443399+00', '2025-12-06 17:53:39.443399+00');
 
 
 --
@@ -384,6 +384,7 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (1, 1, '2025-12-06 19:39:12.923263+00');
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (2, 1, '2025-12-06 19:43:41.714747+00');
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (3, 4, '2025-12-06 19:46:55.839053+00');
+INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (4, 1, '2025-12-06 22:33:47.732934+00');
 
 
 --
@@ -397,7 +398,7 @@ SELECT pg_catalog.setval('public.building_hours_id_seq', 48, true);
 -- Name: email_verifications_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.email_verifications_id_seq', 4, true);
+SELECT pg_catalog.setval('public.email_verifications_id_seq', 5, true);
 
 
 --
@@ -432,12 +433,11 @@ SELECT pg_catalog.setval('public.room_booking_invites_invite_id_seq', 1, false);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 3, true);
+SELECT pg_catalog.setval('public.users_id_seq', 4, true);
 
 
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 820gab6H0BfwcUDlBSTIeMOWRfjsA13naDyeDf9ehqTSOgiAWLbasbLAnWbZFbC
 

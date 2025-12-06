@@ -26,3 +26,6 @@ yarn-error.log*
 
 # Ab und zu wird eine NUL Datei erzeugt von einem Editor/Tool, Fehler noch unbekannt
 NUL
+
+# Windows Terminal Settings für die Prozess-IDs fürs spätere beenden der Terminals
+.dev_terminals
