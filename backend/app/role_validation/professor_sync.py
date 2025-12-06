@@ -6,6 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from bs4.element import Tag
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from backend.db.models import ProfessorValidation
 
@@ -36,6 +37,7 @@ def sync_professor_table(db: Session) -> List[ProfessorValidation]:
 
     logger.info("Aktualisiere prof_validierung mit %s Eintraegen", len(records))
     db.query(ProfessorValidation).delete(synchronize_session=False)
+    db.execute(text("ALTER SEQUENCE prof_validierung_id_seq RESTART WITH 1"))
     for record in records:
         db.add(
             ProfessorValidation(

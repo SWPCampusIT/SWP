@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS public.prof_validierung (
     scraped_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_prof_validierung_email UNIQUE (email)
 );
+ALTER TABLE public.prof_validierung OWNER TO swp_app_rw;
 
 -- Passwort-Zuruecksetzen-Token
 CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
@@ -255,6 +256,7 @@ GRANT USAGE, SELECT ON SEQUENCE email_verifications_id_seq TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.password_reset_tokens TO swp_app_rw;
 GRANT USAGE, SELECT ON SEQUENCE password_reset_tokens_id_seq TO swp_app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.rooms TO swp_app_rw;
+
 
 
 CREATE OR REPLACE VIEW user_role_view AS
