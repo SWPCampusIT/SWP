@@ -1,29 +1,34 @@
-import os
 from datetime import datetime, time
 from typing import Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload, selectinload
-from zoneinfo import ZoneInfo
 
 from backend.db.session import get_session
 from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User
 from backend.app.models import RoomBookingCreate, RoomBookingListResponse, RoomBookingOut
 from backend.app.auth.router import require_session
+from backend.app.bookings.constants import (
+    CANCELLED_BOOKING_STATES,
+    LOCAL_TZ,
+    STUDENT_MAX_DURATION_HOURS,
+    UNBOOKABLE_ROOM_STATES,
+)
 
 router = APIRouter()
 
-UNBOOKABLE_ROOM_STATES = {"gesperrt", "wartung"}
-CANCELLED_BOOKING_STATES = {"cancelled", "rejected"}
-STUDENT_MAX_DURATION_HOURS = 24
-BOOKING_TIMEZONE = os.getenv("BOOKING_TIMEZONE", "Europe/Berlin")
-LOCAL_TZ = ZoneInfo(BOOKING_TIMEZONE)
+PRIVILEGED_OVERRIDE_ROLES = {"prof", "faculty", "admin"}
 
-
+#Hinterlegte Berechtigungen des Users zurückgeben (in Kleinbuchstaben vereinheitlicht)
 def _user_roles(user: User) -> set[str]:
-    return {role.name for role in user.roles}
+    normalized_roles = set()
+    for role in user.roles:
+        if not role or not role.name:
+            continue
+        normalized_roles.add(role.name.strip().lower())
+    return normalized_roles
 
-
+#Sicherstellen, dass der Raum buchbar ist
 def _ensure_room_bookable(room: Room) -> None:
     if room.status in UNBOOKABLE_ROOM_STATES:
         raise HTTPException(
@@ -31,7 +36,7 @@ def _ensure_room_bookable(room: Room) -> None:
             f"Raum {room.code} kann aktuell nicht gebucht werden (Status: {room.status}).",
         )
 
-
+# #Zwischen-Rechnung um mit Zeiten besser rechnen zu können (wir erhalten über die api route time rechnen diese in eine Datetime um)
 def _combine_datetime(base: datetime, time_value) -> datetime:
     combined = datetime.combine(base.date(), time_value)
     # align timezone with incoming datetime (FastAPI expects tz-aware values)
@@ -39,13 +44,13 @@ def _combine_datetime(base: datetime, time_value) -> datetime:
         return combined.replace(tzinfo=base.tzinfo)
     return combined
 
-
+# Hilfsfunktion damit Zeiten vergleichbar sind, werden diese in dieselbe Zeitzone umgerechnet
 def _to_local_timezone(moment: datetime) -> datetime:
     if moment.tzinfo is None:
         return moment.replace(tzinfo=LOCAL_TZ)
     return moment.astimezone(LOCAL_TZ)
 
-
+#Sicherstellen, dass Buchung innerhalb Gebäudeöffnungszeiten liegen, sonst werden Default-Werte genutzt
 def _ensure_within_hours(db: Session, room: Room, start_time: datetime, end_time: datetime) -> None:
     if start_time.date() != end_time.date():
         raise HTTPException(
@@ -85,7 +90,7 @@ def _ensure_within_hours(db: Session, room: Room, start_time: datetime, end_time
             f"Endzeit liegt außerhalb der Öffnungszeiten ({open_time_value}-{close_time_value}).",
         )
 
-
+#Fallback für Default-werte (Sonntag = geschlossen)
 def _default_hours_for_weekday(weekday: int) -> tuple[time, time] | None:
     if weekday == 7:
         return None
@@ -93,7 +98,7 @@ def _default_hours_for_weekday(weekday: int) -> tuple[time, time] | None:
     close_time_value = time(hour=18, minute=0)
     return open_time_value, close_time_value
 
-
+#Sicherstellen, dass nicht mehrere Buchungen zur selben Zeit gebucht werden können
 def _ensure_no_overlap(db: Session, room: Room, start_time: datetime, end_time: datetime) -> None:
     overlapping = (
         db.query(RoomBooking)
@@ -109,7 +114,100 @@ def _ensure_no_overlap(db: Session, room: Room, start_time: datetime, end_time: 
             "Der Raum ist in diesem Zeitraum bereits belegt.",
         )
 
+# Ob User die Rechte hat bereits vorhande Buchungen zu "überschreiben/stornieren"
+def _has_override_privileges(user: User) -> bool:
+    return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
 
+# FÜr User mit höheren Rechten um Buchungen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
+def _cancel_conflicting_bookings_for_override(
+    db: Session,
+    room: Room,
+    start_time: datetime,
+    end_time: datetime,
+    acting_user: User,
+) -> None:
+    #Prüft ob Rechte vorhanden sind, wenn nicht wird die Fehlermeldung in der Route für neue Raumbuchungen ermittelt und zurückgegeben
+    if not _has_override_privileges(acting_user):
+        return
+
+    # Überprüfen welche Buchungen "überlappen" und nicht storniert sind
+    overlapping = (
+        db.query(RoomBooking)
+        .options(joinedload(RoomBooking.user))
+        .filter(RoomBooking.room_id == room.room_id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.start_time < end_time)
+        .filter(RoomBooking.end_time > start_time)
+        #sperrt Datensätze um Race-Condition zu vermeiden
+        .with_for_update()
+        .all()
+    )
+    # Buchungen von Usern die nicht storniert werden dürfen (priviligiert Rechte)
+    protected_conflicts = []
+    # Buchungen von Usern die STORNIER werden dürfen (niedrige Rechte z.B. Student)
+    cancellable = []
+
+    # Ermitteln welche Buchungen sich überschneiden und filtern, ob Konflikte durch priviligierte Nutzer z.B. prof. entstehen 
+    for entry in overlapping:
+        entry_roles = _user_roles(entry.user) if entry.user else set()
+        if PRIVILEGED_OVERRIDE_ROLES & entry_roles:
+            protected_conflicts.append(entry)
+        else:
+            cancellable.append(entry)
+
+    # Wenn Konflikte enstehen, wird die Überbuchung abgebrochen
+    if protected_conflicts:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Dieser Zeitraum ist bereits durch eine priorisierte Buchung belegt.",
+        )
+
+    # Ansonsten wird der gebuchten Räume durch cancelled aktualisiert, damit der User mit höheren Rechten den Raum buchen kann
+    for entry in cancellable:
+        entry.status = "cancelled"
+        entry.updated_at = datetime.now(tz=LOCAL_TZ)
+
+    if cancellable:
+        db.flush()
+
+# Eine einfache Methode das der Status aktualisiert wird bei bereits einer Buchung. MUSS noch angepasst werden!
+def _sync_room_status(db: Session, room: Room) -> None:
+    if room.status in UNBOOKABLE_ROOM_STATES:
+        return
+
+    now_local = datetime.now(LOCAL_TZ)
+    current_exists = (
+        db.query(RoomBooking.booking_id)
+        .filter(RoomBooking.room_id == room.room_id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.start_time <= now_local)
+        .filter(RoomBooking.end_time > now_local)
+        .first()
+        is not None
+    )
+
+    future_exists = False
+    if not current_exists:
+        future_exists = (
+            db.query(RoomBooking.booking_id)
+            .filter(RoomBooking.room_id == room.room_id)
+            .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+            .filter(RoomBooking.start_time > now_local)
+            .first()
+            is not None
+        )
+
+    new_status = "frei"
+    if current_exists:
+        new_status = "belegt"
+    elif future_exists:
+        new_status = "reserviert"
+
+    if room.status != new_status:
+        room.status = new_status
+        db.flush()
+
+#Sicherstellen von Rollenbasierten Limits (z.B. max. Buchungsdauer für Studenten) + Überprüfung der Teilnehmerzahl und Raumkapazität
 def _apply_role_limits(user: User, max_participants: int, start_time: datetime, end_time: datetime, room: Room) -> None:
     duration_hours = (end_time - start_time).total_seconds() / 3600
     roles = _user_roles(user)
@@ -124,13 +222,15 @@ def _apply_role_limits(user: User, max_participants: int, start_time: datetime, 
             "Teilnehmerzahl überschreitet die Raumkapazität.",
         )
 
-
+# Wandelt ein Invite aus dem Request in ein RoomBookingInvite-ORM-Objekt um
 def _normalize_invite_payload(invite_payload):
     email = str(invite_payload.email).strip().lower()
     name = invite_payload.full_name.strip() if invite_payload.full_name else None
     return RoomBookingInvite(invitee_email=email, invitee_name=name)
 
-
+# Route zum erstellen von neuen Raumbuchungen
+# Prüfen von Raum-Status, Öffungszeiten, Überschneidungen und Rollenbasierten Limits
+# legt Buchungen und Invites in der DB an
 @router.post("/", response_model=RoomBookingOut, status_code=status.HTTP_201_CREATED)
 def create_booking(
     payload: RoomBookingCreate,
@@ -141,6 +241,7 @@ def create_booking(
     room = db.query(Room).filter(Room.code == payload.room_code).first()
     if not room:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Der angegebene Raum existiert nicht.")
+    #sicherstellen das der Raum überhaupt buchbar ist
     _ensure_room_bookable(room)
 
     start_local = _to_local_timezone(payload.start_time)
@@ -150,6 +251,7 @@ def create_booking(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach der Startzeit liegen.")
 
     _ensure_within_hours(db, room, start_local, end_local)
+    _cancel_conflicting_bookings_for_override(db, room, start_local, end_local, user)
     _ensure_no_overlap(db, room, start_local, end_local)
     _apply_role_limits(user, payload.max_participants, start_local, end_local, room)
 
@@ -168,24 +270,23 @@ def create_booking(
         booking.invites = [_normalize_invite_payload(invite) for invite in payload.invites]
 
     db.add(booking)
+    db.flush()
+    #_sync_room_status(db, room)
     db.commit()
     db.refresh(booking)
 
     return RoomBookingOut.model_validate(booking, from_attributes=True)
 
-
+# Prüfung ob User Rollen mit erweiterte Einsichtsrechte hat (z.B. Student kann nur eigene Buchungen sehen, Admin und Facil. alle!)
 def _can_view_all(user: User) -> bool:
-    return bool({"admin", "faculty", "prof"} & _user_roles(user))
+    return bool({"admin", "faculty"} & _user_roles(user))
 
-
+# Route zum Auflisten der Buchungen
+# Filtermöglichkeit gesetzt, muss noch im frontend angepasst werden
 @router.get("/", response_model=RoomBookingListResponse)
 def list_bookings(
     room_code: str | None = Query(default=None),
     status_filter: str | None = Query(default=None),
-    include_all: bool = Query(
-        default=False,
-        description="Nur für Rollen mit erweiterten Rechten. Zeigt sonst nur eigene Buchungen.",
-    ),
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
@@ -196,7 +297,7 @@ def list_bookings(
         .options(joinedload(RoomBooking.room), selectinload(RoomBooking.invites))
     )
 
-    if not include_all or not _can_view_all(user):
+    if not _can_view_all(user):
         query = query.filter(RoomBooking.user_id == user.id)
 
     if room_code:

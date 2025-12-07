@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict uZgx2pbhWywja6hjI8yLCuM4Nyzs1J4OyrbsjEyvCKOatdAFWEBnXRb5mI9Bg1J
+\restrict iXxwPKSbgJM0sXcBTyCBXyGp5g6qGsf6CtqwH552leWbBdmCvFacdxMTHNzW4ML
 
 -- Dumped from database version 15.15 (Debian 15.15-1.pgdg13+1)
 -- Dumped by pg_dump version 15.15 (Debian 15.15-1.pgdg13+1)
@@ -77,10 +77,10 @@ INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_
 --
 
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (1, 'test@stud.hs-bochum.de', '$2b$12$H0gKvHBU.0FED8r4CcXRwueVqHcZdIx9OIkwXonBzJdURsMCBmSvi', 'Test', NULL, true, false, 0, '2025-12-06 19:39:12.923263+00', '2025-12-06 19:42:27.560466+00');
-INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (2, 'test1@stud.hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'Test', NULL, true, false, 0, '2025-12-06 19:43:41.714747+00', '2025-12-06 19:45:23.419637+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (3, 'christian.scheffer@hs-bochum.de', '$2b$12$4h/Plv0ALwHPYLn3NGG.ke3neeLzQwlArfV1fS9VmV8j6ONKdAioi', 'Christian', 'Scheffer', true, false, 0, '2025-12-06 19:46:55.839053+00', '2025-12-06 19:47:02.414317+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (4, 'test3@stud.hs-bochum.de', '$2b$12$ug7.1Egj7K0ELGWVp5qItuTQzXSY2gQETKTDkKbfABDf0NgV.tKwq', 'Test', NULL, false, false, 0, '2025-12-06 22:33:47.732934+00', '2025-12-06 22:33:47.732934+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (5, 'test4@stud.hs-bochum.de', '$2b$12$/9iNUtTnBKF8LsD5Jov1WumRqz/h7qWXuMKUtusALS68/jjyjAyKm', 'Test', NULL, true, false, 0, '2025-12-06 23:09:57.680319+00', '2025-12-06 23:10:06.093267+00');
+INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (2, 'test1@stud.hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'Test', NULL, true, false, 2, '2025-12-06 19:43:41.714747+00', '2025-12-07 16:24:52.58924+00');
 
 
 --
@@ -207,7 +207,6 @@ INSERT INTO public.roles (id, name, description) VALUES (4, 'prof', '"Professore
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('7b32f523-8a68-422d-9eb8-7ff449c26d22', 'LB-AK', 'L', 0, 0, 'LB-AK', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('26116498-6962-4414-8a93-22c6d108319d', 'C0-09', 'C', 0, 9, 'C0-09', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('47286370-4631-4538-8ecc-14a30b189d49', 'D2-25', 'D', 2, 25, 'D2-25', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
-INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('d362adf5-1d58-4d6c-80f4-646dbd949925', 'AWX-XX', 'A', 0, 0, 'AWX-XX', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('21497618-fc74-4039-bb9d-c3159e851afe', 'C5-06', 'C', 5, 6, 'C5-06', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('138c282f-bef0-4b63-a4b9-579d720960d7', 'H4-02', 'H', 4, 2, 'H4-02', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('3fa4659a-1db5-43f6-9091-de426f28cddd', 'C5-15', 'C', 5, 15, 'C5-15', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
@@ -360,6 +359,7 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('b253d02c-0cc2-428c-8591-c4ac7b3aef25', 'D3-15', 'D', 3, 15, 'D3-15', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('72600b5d-c021-4ead-a52a-c227ac122ebf', 'C1-16', 'C', 1, 16, 'C1-16', 42, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-06 17:53:39.438618+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('a940318e-93a8-467c-a66f-87cd650a4aac', 'X0-LOCK', 'X', 0, 0, 'Gesperrter Musterraum', 20, 'gesperrt', false, false, false, NULL, 'Nur zur Demonstration', NULL, 'Dummy-Raum f?r gesperrte Zust?nde', '2025-12-06 17:53:39.443399+00', '2025-12-06 17:53:39.443399+00');
+INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('d362adf5-1d58-4d6c-80f4-646dbd949925', 'AWX-XX', 'A', 0, 0, 'AWX-XX', 20, 'frei', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-07 16:25:52.493747+00');
 
 
 --
@@ -379,6 +379,7 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 --
 
 INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('bQsk1Q_ixht2rRLJ6ZV-3H-cAL21D-jf-l7fnidGIfc-9HMdfBNtHF9X6iYAaoMNyT5nsdll1jPI5Ill_W4S_A', 5, '2025-12-06 23:10:17.032355+00', '2025-12-06 23:40:17.309093+00', '2025-12-06 23:10:18.022704+00');
+INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('ltwJDGNMhHMSEPHXlTwICR6OdQbAon8NpCAP2mQvWzkfK3S0PmTYh2dm0W2nXJjU1x1pLxvqwQiXf6WzpJZdvA', 1, '2025-12-07 16:24:59.474901+00', '2025-12-07 16:54:59.475836+00', '2025-12-07 16:53:37.628926+00');
 
 
 --
@@ -431,7 +432,7 @@ SELECT pg_catalog.setval('public.roles_id_seq', 4, true);
 -- Name: room_booking_invites_invite_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.room_booking_invites_invite_id_seq', 1, false);
+SELECT pg_catalog.setval('public.room_booking_invites_invite_id_seq', 2, true);
 
 
 --
@@ -445,5 +446,5 @@ SELECT pg_catalog.setval('public.users_id_seq', 5, true);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict uZgx2pbhWywja6hjI8yLCuM4Nyzs1J4OyrbsjEyvCKOatdAFWEBnXRb5mI9Bg1J
+\unrestrict iXxwPKSbgJM0sXcBTyCBXyGp5g6qGsf6CtqwH552leWbBdmCvFacdxMTHNzW4ML
 

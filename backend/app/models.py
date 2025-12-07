@@ -118,10 +118,25 @@ class BuildingHoursOut(BaseModel):
     open_time: str
     close_time: str
 
+class RoomAvailabilitySlot(BaseModel):
+    start_time: str
+    end_time: str
+    status: Literal["frei", "belegt"]
+
+class RoomUpcomingBooking(BaseModel):
+    start_time: str
+    end_time: str
+    status: str
 
 class RoomDetailResponse(BaseModel):
     room: RoomOut
     building_hours: List[BuildingHoursOut]
+    availability_date: str
+    availability_today: List[RoomAvailabilitySlot]
+    availability_note: str | None = None
+    is_bookable: bool
+    bookable_reason: str | None = None
+    upcoming_bookings: List[RoomUpcomingBooking]
 
 
 class BookingInviteIn(BaseModel):

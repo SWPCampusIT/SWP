@@ -1,15 +1,23 @@
+from datetime import datetime, time
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_session
-from backend.db.models import Room, BuildingHours
-from backend.app.models import RoomOut, RoomListResponse, RoomDetailResponse, BuildingHoursOut
+from backend.db.models import Room, BuildingHours, RoomBooking
+from backend.app.models import (
+    RoomOut,
+    RoomListResponse,
+    RoomDetailResponse,
+    BuildingHoursOut,
+)
+from backend.app.bookings.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
 
 router = APIRouter()
 
 
 @router.get("/", response_model=RoomListResponse)
-def list_rooms(
+def list_rooms( #Filter der Räume - Übergabe
     building: str | None = Query(default=None, description="Filter nach Gebäude, z.B. 'A'"),
     floor: int | None = Query(default=None, description="Filter nach Etage"),
     has_beamer: bool | None = Query(default=None),
@@ -22,6 +30,7 @@ def list_rooms(
 ):
     query = db.query(Room)
 
+    #Filter für die Abfrage werden "addiert" ergänzt
     if building:
         query = query.filter(Room.building_code == building.upper())
     if floor is not None:
@@ -33,10 +42,11 @@ def list_rooms(
     if status_filter:
         query = query.filter(Room.status == status_filter)
 
+    #Abfrage mit übergebenen Filtern wird in der DB ausgeführt und als RoomList zurückgegeben
     rooms = query.order_by(Room.building_code, Room.floor, Room.room_number).all()
     return RoomListResponse(rooms=[RoomOut.model_validate(room, from_attributes=True) for room in rooms])
 
-
+#Beim Klick auf Details wird der URL den Raum-Code übergeben, die API-Route übergibt dann den Code und hier wird dann die jeweilige Abfrage ausgeführt
 @router.get("/{code}", response_model=RoomDetailResponse)
 def get_room(code: str, db: Session = Depends(get_session)):
     room = db.query(Room).filter(Room.code == code).first()
@@ -48,6 +58,13 @@ def get_room(code: str, db: Session = Depends(get_session)):
         .order_by(BuildingHours.weekday.asc())
         .all()
     )
+    availability = _build_today_availability(db, room)
+    upcoming_bookings = _build_upcoming_bookings(db, room)
+    is_bookable = room.status not in UNBOOKABLE_ROOM_STATES
+    bookable_reason = None
+    if not is_bookable:
+        bookable_reason = f"Dieser Raum ist aktuell nicht buchbar (Status: {room.status})."
+
     return RoomDetailResponse(
         room=RoomOut.model_validate(room, from_attributes=True),
         building_hours=[
@@ -58,4 +75,124 @@ def get_room(code: str, db: Session = Depends(get_session)):
             )
             for entry in hours
         ],
+        availability_date=availability["date"].isoformat(),
+        availability_today=availability["slots"],
+        availability_note=availability["note"],
+        is_bookable=is_bookable,
+        bookable_reason=bookable_reason,
+        upcoming_bookings=upcoming_bookings,
     )
+
+
+def _default_hours_for_weekday(weekday: int) -> tuple[time, time] | None:
+    if weekday == 7:
+        return None
+    return time(hour=6, minute=0), time(hour=18, minute=0)
+
+
+def _combine_with_date(base_date, time_value: time) -> datetime:
+    combined = datetime.combine(base_date, time_value)
+    return combined.replace(tzinfo=LOCAL_TZ)
+
+
+def _convert_to_local(moment: datetime) -> datetime:
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=LOCAL_TZ)
+    return moment.astimezone(LOCAL_TZ)
+
+
+def _format_slot(start: datetime, end: datetime, status_label: str) -> dict:
+    return {
+        "start_time": start.strftime("%H:%M"),
+        "end_time": end.strftime("%H:%M"),
+        "status": status_label,
+    }
+
+
+def _build_today_availability(db: Session, room: Room) -> dict:
+    today_local = datetime.now(LOCAL_TZ)
+    weekday = today_local.isoweekday()
+    hours = (
+        db.query(BuildingHours)
+        .filter(BuildingHours.building_code == room.building_code, BuildingHours.weekday == weekday)
+        .first()
+    )
+    if hours:
+        open_time_value, close_time_value = hours.open_time, hours.close_time
+    else:
+        fallback = _default_hours_for_weekday(weekday)
+        if not fallback:
+            return {
+                "date": today_local.date(),
+                "slots": [],
+                "note": "Gebäude heute geschlossen.",
+            }
+        open_time_value, close_time_value = fallback
+
+    open_dt = _combine_with_date(today_local.date(), open_time_value)
+    close_dt = _combine_with_date(today_local.date(), close_time_value)
+    if close_dt <= open_dt:
+        return {
+            "date": today_local.date(),
+            "slots": [],
+            "note": "Keine gültigen Öffnungszeiten für heute.",
+        }
+
+    bookings = (
+        db.query(RoomBooking)
+        .filter(RoomBooking.room_id == room.room_id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.start_time < close_dt)
+        .filter(RoomBooking.end_time > open_dt)
+        .order_by(RoomBooking.start_time.asc())
+        .all()
+    )
+
+    occupied_slots = []
+    for booking in bookings:
+        start = _convert_to_local(booking.start_time)
+        end = _convert_to_local(booking.end_time)
+        if end <= open_dt or start >= close_dt:
+            continue
+        booking_start = max(start, open_dt)
+        booking_end = min(end, close_dt)
+        if booking_start < booking_end:
+            occupied_slots.append((booking_start, booking_end))
+
+    occupied_slots.sort(key=lambda entry: entry[0], reverse=True)
+    slots = [_format_slot(start, end, "belegt") for start, end in occupied_slots]
+    note = None
+    if not slots:
+        note = "Heute liegen keine Buchungen vor."
+
+    return {
+        "date": today_local.date(),
+        "slots": slots,
+        "note": note,
+    }
+
+
+def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[dict]:
+    now_local = datetime.now(LOCAL_TZ)
+    entries = (
+        db.query(RoomBooking)
+        .filter(RoomBooking.room_id == room.room_id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.start_time >= now_local)
+        .order_by(RoomBooking.start_time.asc())
+        .limit(limit)
+        .all()
+    )
+    upcoming = []
+    for booking in entries:
+        start = _convert_to_local(booking.start_time)
+        end = _convert_to_local(booking.end_time)
+        status_value = booking.status.value if hasattr(booking.status, "value") else str(booking.status)
+        upcoming.append(
+            {
+                "start_time": start.isoformat(),
+                "end_time": end.isoformat(),
+                "status": status_value,
+            }
+        )
+    return upcoming
