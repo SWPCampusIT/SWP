@@ -28,6 +28,20 @@ type RoomDetail = {
     open_time: string
     close_time: string
   }[]
+  availability_date: string
+  availability_today: {
+    start_time: string
+    end_time: string
+    status: "belegt"
+  }[]
+  availability_note: string | null
+  is_bookable: boolean
+  bookable_reason: string | null
+  upcoming_bookings: {
+    start_time: string
+    end_time: string
+    status: string
+  }[]
 }
 
 const APP_BASE_URL =
@@ -54,14 +68,46 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
   }
   const room = payload.room
   const buildingHours = payload.building_hours
+  const availabilityDate = payload.availability_date ? new Date(payload.availability_date) : null
+  const availabilitySlots = payload.availability_today ?? []
+  const availabilityNote = payload.availability_note
+  const isBookable = payload.is_bookable
+  const bookableReason = payload.bookable_reason
+  const upcomingBookings = payload.upcoming_bookings ?? []
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const localDateKey = (date: Date) => {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, "0")
+    const day = String(date.getDate()).padStart(2, "0")
+    return `${year}-${month}-${day}`
+  }
+  const plannerDays = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(today)
+    day.setDate(day.getDate() + index)
+    const isoDate = localDateKey(day)
+    const label = new Intl.DateTimeFormat("de-DE", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+    }).format(day)
+    const entries = upcomingBookings.filter((entry) => {
+      const entryDate = new Date(entry.start_time)
+      const entryIso = localDateKey(entryDate)
+      return entryIso === isoDate
+    })
+    return { isoDate, label, entries }
+  })
 
   const locationLabel = `Gebäude ${room.building_code}, ${room.floor}. Etage`
-  const statusBadge =
-    room.status === "frei" ? (
-      <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Frei</Badge>
-    ) : (
-      <Badge className="bg-red-100 text-red-700 hover:bg-red-100">Nicht verfügbar</Badge>
-    )
+  const statusBadge = isBookable ? (
+    <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Buchbar</Badge>
+  ) : (
+    <Badge className="bg-red-100 text-red-700 hover:bg-red-100">Nicht buchbar</Badge>
+  )
+  const availabilityLabel = availabilityDate
+    ? new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "long" }).format(availabilityDate)
+    : "Heute"
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -83,6 +129,9 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
             <span>{locationLabel}</span>
           </div>
           {room.name && <p className="text-muted-foreground text-sm mt-1">{room.name}</p>}
+          {!isBookable && bookableReason && (
+            <p className="text-red-600 text-sm mt-2">{bookableReason}</p>
+          )}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="icon">
@@ -162,14 +211,56 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Standort</CardTitle>
-                  <CardDescription>Wo befindet sich der Raum?</CardDescription>
+                  <CardTitle>Raumplaner NUR ENTWURF später über Kalenderintegration</CardTitle>
+                  <CardDescription>Buchungen der nächsten 7 Tage</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="aspect-[16/9] bg-gray-100 rounded-lg flex items-center justify-center mb-4">
-                    <p className="text-muted-foreground">Karte wird hier angezeigt</p>
+                  <div className="space-y-4">
+                    {plannerDays.map((day) => (
+                      <div key={day.isoDate} className="rounded-lg border p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold">{day.label}</span>
+                          <Badge variant="outline" className="text-xs">
+                            {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
+                          </Badge>
+                        </div>
+                        {day.entries.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">Keine Reservierungen</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {day.entries.map((entry, index) => {
+                              const start = new Date(entry.start_time)
+                              const end = new Date(entry.end_time)
+                              const startTime = new Intl.DateTimeFormat("de-DE", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }).format(start)
+                              const endTime = new Intl.DateTimeFormat("de-DE", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }).format(end)
+                              return (
+                                <div
+                                  key={`${entry.start_time}-${index}`}
+                                  className="flex items-center justify-between rounded border px-3 py-2"
+                                >
+                                  <div>
+                                    <p className="text-sm font-medium">
+                                      {startTime} – {endTime}
+                                    </p>
+                                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                                      {entry.status}
+                                    </p>
+                                  </div>
+                                  <Clock className="h-4 w-4 text-muted-foreground" />
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                  <p className="text-muted-foreground">{locationLabel}, Raum {room.code}</p>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -232,32 +323,31 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
           <Card>
             <CardHeader>
               <CardTitle>Verfügbarkeit heute</CardTitle>
-              <CardDescription>Ausblick auf reservierte Zeitslots</CardDescription>
+              <CardDescription>{availabilityLabel}</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2 text-sm">
-                {[
-                  { label: "08:00 - 10:00", status: "Frei" },
-                  { label: "10:00 - 12:00", status: "Belegt" },
-                  { label: "12:00 - 14:00", status: "Frei" },
-                  { label: "14:00 - 16:00", status: "Frei" },
-                  { label: "16:00 - 18:00", status: "Belegt" },
-                ].map((slot) => (
-                  <div key={slot.label} className="flex justify-between items-center">
-                    <span>{slot.label}</span>
-                    <Badge
-                      variant="outline"
-                      className={
-                        slot.status === "Frei"
-                          ? "bg-green-50 text-green-700 hover:bg-green-50"
-                          : "bg-red-50 text-red-700 hover:bg-red-50"
-                      }
+              {availabilitySlots.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{availabilityNote ?? "Heute liegen keine Buchungen vor."}</p>
+              ) : (
+                <div className="space-y-3">
+                  {availabilitySlots.map((slot, index) => (
+                    <div
+                      key={`${slot.start_time}-${slot.end_time}-${index}`}
+                      className="flex items-center justify-between rounded-lg border p-3"
                     >
-                      {slot.status}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">
+                          {slot.start_time} – {slot.end_time}
+                        </span>
+                      </div>
+                      <Badge variant="secondary" className="text-red-700 bg-red-100">
+                        Belegt
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
