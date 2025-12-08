@@ -1,6 +1,7 @@
 import os
 from datetime import datetime, time
 from typing import Tuple
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -8,7 +9,14 @@ from zoneinfo import ZoneInfo
 
 from backend.db.session import get_session
 from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User
-from backend.app.models import RoomBookingCreate, RoomBookingListResponse, RoomBookingOut
+from backend.app.models import (
+    BookingInviteDetailResponse,
+    BookingInviteListResponse,
+    BookingInviteSummaryOut,
+    RoomBookingCreate,
+    RoomBookingListResponse,
+    RoomBookingOut,
+)
 from backend.app.auth.router import require_session
 
 router = APIRouter()
@@ -131,6 +139,46 @@ def _normalize_invite_payload(invite_payload):
     return RoomBookingInvite(invitee_email=email, invitee_name=name)
 
 
+def _invite_to_summary(invite: RoomBookingInvite) -> BookingInviteSummaryOut:
+    booking = invite.booking
+    room = booking.room
+    return BookingInviteSummaryOut(
+        invite_id=invite.invite_id,
+        invite_code=invite.invite_code,
+        invitee_email=invite.invitee_email,
+        invitee_name=invite.invitee_name,
+        status=invite.status,
+        booking_id=booking.booking_id,
+        room_code=room.code,
+        room_name=room.name,
+        building_code=room.building_code,
+        floor=room.floor,
+        start_time=booking.start_time,
+        end_time=booking.end_time,
+        purpose=booking.purpose,
+        description=booking.description,
+    )
+
+
+def _get_invite_by_code(db: Session, invite_code: UUID) -> RoomBookingInvite | None:
+    return (
+        db.query(RoomBookingInvite)
+        .options(joinedload(RoomBookingInvite.booking).joinedload(RoomBooking.room))
+        .filter(RoomBookingInvite.invite_code == invite_code)
+        .first()
+    )
+
+
+def _ensure_invite_access(invite: RoomBookingInvite, user: User) -> None:
+    if invite.invitee_email != user.email:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Diese Einladung gehoert nicht zu deinem Konto.")
+    if invite.status != "pending":
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Diese Einladung wurde bereits beantwortet.",
+        )
+
+
 @router.post("/", response_model=RoomBookingOut, status_code=status.HTTP_201_CREATED)
 def create_booking(
     payload: RoomBookingCreate,
@@ -209,3 +257,64 @@ def list_bookings(
     return RoomBookingListResponse(
         bookings=[RoomBookingOut.model_validate(entry, from_attributes=True) for entry in bookings]
     )
+
+
+@router.get("/invites", response_model=BookingInviteListResponse)
+def list_invites_for_user(
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    invites = (
+        db.query(RoomBookingInvite)
+        .join(RoomBooking)
+        .options(joinedload(RoomBookingInvite.booking).joinedload(RoomBooking.room))
+        .filter(RoomBookingInvite.invitee_email == user.email)
+        .order_by(RoomBooking.start_time.asc())
+        .all()
+    )
+    return BookingInviteListResponse(invites=[_invite_to_summary(invite) for invite in invites])
+
+
+@router.get("/invites/{invite_code}", response_model=BookingInviteDetailResponse)
+def get_invite(invite_code: UUID, db: Session = Depends(get_session)):
+    invite = _get_invite_by_code(db, invite_code)
+    if not invite:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
+    return BookingInviteDetailResponse(invite=_invite_to_summary(invite))
+
+
+@router.post("/invites/{invite_code}/accept", response_model=BookingInviteSummaryOut)
+def accept_invite(
+    invite_code: UUID,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    invite = _get_invite_by_code(db, invite_code)
+    if not invite:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
+    _ensure_invite_access(invite, user)
+
+    invite.status = "accepted"
+    db.commit()
+    db.refresh(invite)
+    return _invite_to_summary(invite)
+
+
+@router.post("/invites/{invite_code}/decline", response_model=BookingInviteSummaryOut)
+def decline_invite(
+    invite_code: UUID,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    invite = _get_invite_by_code(db, invite_code)
+    if not invite:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
+    _ensure_invite_access(invite, user)
+
+    invite.status = "declined"
+    db.commit()
+    db.refresh(invite)
+    return _invite_to_summary(invite)

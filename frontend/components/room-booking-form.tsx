@@ -57,6 +57,50 @@ type InviteDraft = {
   fullName?: string
 }
 
+type InviteLink = {
+  inviteId: number
+  inviteCode: string
+  email: string
+  fullName?: string | null
+}
+
+function normalizeErrorMessage(input: unknown): string | null {
+  if (!input) {
+    return null
+  }
+  if (typeof input === "string") {
+    return input
+  }
+  if (Array.isArray(input)) {
+    const translated = input
+      .map((entry) => {
+        if (typeof entry === "string") {
+          return entry
+        }
+        if (entry && typeof entry === "object") {
+          if ("msg" in entry && typeof entry.msg === "string") {
+            return entry.msg
+          }
+          if ("message" in entry && typeof entry.message === "string") {
+            return entry.message
+          }
+        }
+        return null
+      })
+      .filter(Boolean)
+    if (translated.length > 0) {
+      return translated.join(", ")
+    }
+  }
+  if (typeof input === "object") {
+    if ("message" in (input as Record<string, unknown>) && typeof (input as Record<string, unknown>).message === "string") {
+      return (input as Record<string, unknown>).message as string
+    }
+    return JSON.stringify(input)
+  }
+  return String(input)
+}
+
 function combineDateTime(date: Date, time: string) {
   const [hour, minute] = time.split(":").map(Number)
   const combined = new Date(date)
@@ -78,7 +122,14 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteName, setInviteName] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [recentInvites, setRecentInvites] = useState<InviteLink[]>([])
+  const [copyingInviteId, setCopyingInviteId] = useState<number | null>(null)
+  const [appOrigin, setAppOrigin] = useState("")
   const { toast } = useToast()
+
+  useEffect(() => {
+    setAppOrigin(window.location.origin)
+  }, [])
 
   useEffect(() => {
     if (!date) {
@@ -160,6 +211,34 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
     setInvites((prev) => prev.filter((entry) => entry.id !== id))
   }
 
+  const copyInviteLink = async (invite: InviteLink) => {
+    if (!appOrigin) {
+      toast({
+        title: "Link nicht verfuegbar",
+        description: "Bitte versuche es nach dem Laden der Seite erneut.",
+        variant: "destructive",
+      })
+      return
+    }
+    const shareLink = `${appOrigin}/invite/${invite.inviteCode}`
+    try {
+      setCopyingInviteId(invite.inviteId)
+      await navigator.clipboard.writeText(shareLink)
+      toast({
+        title: "Link kopiert",
+        description: `${shareLink}`,
+      })
+    } catch (error) {
+      toast({
+        title: "Kopieren fehlgeschlagen",
+        description: "Bitte kopiere den Link manuell.",
+        variant: "destructive",
+      })
+    } finally {
+      setCopyingInviteId(null)
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!date || !startTime || !endTime || !purpose || !groupType || !maxParticipants) {
@@ -201,14 +280,30 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
         },
         body: JSON.stringify(payload),
       })
+      const responseBody = await response.json().catch(() => null)
       if (!response.ok) {
-        const errorBody = await response.json().catch(() => null)
-        throw new Error(errorBody?.detail || "Buchung konnte nicht erstellt werden.")
+        const message =
+          normalizeErrorMessage(responseBody?.detail) ||
+          normalizeErrorMessage(responseBody?.message) ||
+          "Buchung konnte nicht erstellt werden."
+        throw new Error(message)
       }
       toast({
         title: "Buchung erstellt",
         description: "Der Raum wurde erfolgreich reserviert.",
       })
+      if (responseBody?.invites?.length) {
+        setRecentInvites(
+          responseBody.invites.map((invite: { invite_id: number; invite_code: string; invitee_email: string; invitee_name?: string | null }) => ({
+            inviteId: invite.invite_id,
+            inviteCode: invite.invite_code,
+            email: invite.invitee_email,
+            fullName: invite.invitee_name,
+          })),
+        )
+      } else {
+        setRecentInvites([])
+      }
       setInvites([])
       setInviteEmail("")
       setInviteName("")
@@ -378,6 +473,38 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       <Button type="submit" disabled={submitting} className="w-full bg-blue-600 hover:bg-blue-700">
         {submitting ? "Buchung wird erstellt..." : "Raum buchen"}
       </Button>
+
+      {recentInvites.length > 0 && (
+        <div className="space-y-3 rounded-lg border border-dashed p-4">
+          <p className="font-semibold">Teile die neuen Einladungen</p>
+          <p className="text-sm text-muted-foreground">
+            Jede eingeladene Person kann den Link nutzen, um die Einladung auf der Homepage zu sehen.
+          </p>
+          <div className="space-y-3">
+            {recentInvites.map((invite) => {
+              const link = appOrigin ? `${appOrigin}/invite/${invite.inviteCode}` : `/invite/${invite.inviteCode}`
+              return (
+                <div key={invite.inviteId} className="rounded-md border p-3">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <p className="font-medium">{invite.fullName || invite.email}</p>
+                      <p className="break-all text-sm text-muted-foreground">{link}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => copyInviteLink(invite)}
+                      disabled={copyingInviteId === invite.inviteId}
+                    >
+                      {copyingInviteId === invite.inviteId ? "Wird kopiert..." : "Link kopieren"}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </form>
   )
 }

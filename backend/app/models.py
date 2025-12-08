@@ -183,3 +183,28 @@ class RoomBookingOut(BaseModel):
 
 class RoomBookingListResponse(BaseModel):
     bookings: List[RoomBookingOut]
+
+
+class BookingInviteSummaryOut(BaseModel):
+    invite_id: int
+    invite_code: UUID
+    invitee_email: EmailStr
+    invitee_name: str | None
+    status: str
+    booking_id: UUID
+    room_code: str
+    room_name: str | None
+    building_code: str
+    floor: int
+    start_time: datetime
+    end_time: datetime
+    purpose: str
+    description: str | None
+
+
+class BookingInviteListResponse(BaseModel):
+    invites: List[BookingInviteSummaryOut]
+
+
+class BookingInviteDetailResponse(BaseModel):
+    invite: BookingInviteSummaryOut

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import Image from "next/image";
 import Link from "next/link";
 import { BookOpen, Building2, Calendar, Clock, Users, ArrowRight } from "lucide-react";
+import { useToast } from "@/components/ui/use-toast";
 
 // Helper-Funktion für Login-Check
 async function checkIsLoggedIn(): Promise<boolean> {
@@ -21,6 +22,20 @@ async function checkIsLoggedIn(): Promise<boolean> {
   }
 }
 
+type InviteSummary = {
+  invite_id: number;
+  invite_code: string;
+  room_code: string;
+  room_name: string | null;
+  building_code: string;
+  floor: number;
+  start_time: string;
+  end_time: string;
+  purpose: string;
+  description: string | null;
+  status: string;
+};
+
 export default function Home() {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
 
@@ -31,6 +46,11 @@ export default function Home() {
     satisfaction: number | null;
     availability: string | null;
   } | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<InviteSummary[]>([]);
+  const [invitesLoading, setInvitesLoading] = useState(false);
+  const [inviteActionCode, setInviteActionCode] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     fetch("/api/stats")
@@ -48,6 +68,78 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setPendingInvites([]);
+      return;
+    }
+    let cancelled = false;
+    setInvitesLoading(true);
+    fetch("/api/bookings/invites", { cache: "no-store" })
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(body?.detail || "Einladungen konnten nicht geladen werden.");
+        }
+        return body;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const invites = (data?.invites ?? []) as InviteSummary[];
+        const pendingOnly = invites.filter((invite) => invite.status === "pending");
+        setPendingInvites(pendingOnly);
+        setInviteError(null);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Fehler beim Laden der Einladungen:", error);
+        setPendingInvites([]);
+        setInviteError(error instanceof Error ? error.message : "Unbekannter Fehler beim Laden der Einladungen.");
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setInvitesLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn]);
+
+  const handleInviteDecision = async (inviteCode: string, action: "accept" | "decline") => {
+    setInviteActionCode(inviteCode);
+    try {
+      const response = await fetch(`/api/bookings/invites/${encodeURIComponent(inviteCode)}/${action}`, {
+        method: "POST",
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(body?.detail || "Aktion konnte nicht ausgeführt werden.");
+      }
+      setPendingInvites((prev) => prev.filter((invite) => invite.invite_code !== inviteCode));
+      setInviteError(null);
+      toast({
+        title: action === "accept" ? "Einladung angenommen" : "Einladung abgelehnt",
+        description:
+          action === "accept"
+            ? "Der Raum erscheint jetzt in deinen Buchungen."
+            : "Die Einladung wurde erfolgreich abgelehnt.",
+      });
+    } catch (error) {
+      console.error("Fehler beim Aktualisieren der Einladung:", error);
+      setInviteError(error instanceof Error ? error.message : "Einladung konnte nicht aktualisiert werden.");
+      toast({
+        title: "Aktion fehlgeschlagen",
+        description: error instanceof Error ? error.message : "Bitte versuche es erneut.",
+        variant: "destructive",
+      });
+    } finally {
+      setInviteActionCode(null);
+    }
+  };
 
   if (isLoggedIn === null) return null; // Ladezustand
 
@@ -151,6 +243,78 @@ export default function Home() {
           )}
         </div>
       </section>
+
+      {isLoggedIn && (pendingInvites.length > 0 || invitesLoading || inviteError) && (
+        <section className="container mx-auto px-4 -mt-12 relative z-10">
+          <div className="rounded-2xl border bg-white shadow-xl p-6">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+              <div>
+                <h2 className="text-2xl font-semibold">Einladungen</h2>
+                <p className="text-sm text-muted-foreground">
+                  Anfragen deiner Kontakte. Du kannst sie direkt hier annehmen oder ablehnen.
+                </p>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                {invitesLoading
+                  ? "Einladungen werden geladen..."
+                  : pendingInvites.length === 0
+                    ? "Keine offenen Einladungen."
+                    : `${pendingInvites.length} offene Einladungen`}
+              </div>
+            </div>
+
+            {inviteError && <p className="mb-3 text-sm text-destructive">{inviteError}</p>}
+
+            <div className="space-y-4">
+              {invitesLoading && (
+                <div className="h-24 animate-pulse rounded-xl border bg-gray-50" aria-hidden />
+              )}
+              {!invitesLoading && pendingInvites.length === 0 && !inviteError && (
+                <p className="text-sm text-muted-foreground">Aktuell liegen keine Einladungen vor.</p>
+              )}
+              {pendingInvites.map((invite) => (
+                <div
+                  key={invite.invite_id}
+                  className="rounded-xl border p-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
+                >
+                  <div>
+                    <p className="text-lg font-semibold">
+                      Raum {invite.room_code}
+                      {invite.room_name ? ` · ${invite.room_name}` : ""}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatInviteRange(invite.start_time, invite.end_time)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">{invite.purpose}</p>
+                    <Link
+                      href={`/rooms/${encodeURIComponent(invite.room_code)}`}
+                      className="mt-1 inline-block text-sm font-medium text-blue-600 hover:underline"
+                    >
+                      Raumdetails anzeigen
+                    </Link>
+                  </div>
+                  <div className="flex flex-col gap-2 md:flex-row">
+                    <Button
+                      className="bg-green-600 hover:bg-green-700"
+                      disabled={inviteActionCode === invite.invite_code}
+                      onClick={() => handleInviteDecision(invite.invite_code, "accept")}
+                    >
+                      {inviteActionCode === invite.invite_code ? "Aktualisiere..." : "Annehmen"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={inviteActionCode === invite.invite_code}
+                      onClick={() => handleInviteDecision(invite.invite_code, "decline")}
+                    >
+                      Ablehnen
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Features Section with cards that pop */}
       <section className="py-20 md:py-32 bg-white">
@@ -493,4 +657,12 @@ export default function Home() {
       </section>
     </div>
   );
+}
+
+function formatInviteRange(startIso: string, endIso: string): string {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+  const timeFormatter = new Intl.DateTimeFormat("de-DE", { timeStyle: "short" });
+  return `${dateFormatter.format(start)}, ${timeFormatter.format(start)} - ${timeFormatter.format(end)}`;
 }
