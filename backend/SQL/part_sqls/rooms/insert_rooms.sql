@@ -201,7 +201,7 @@ SELECT
     )::int,
     code,
     CASE WHEN seats > 0 THEN seats ELSE 20 END,
-    'frei',
+    'buchbar',
     true,
     true,
     true,

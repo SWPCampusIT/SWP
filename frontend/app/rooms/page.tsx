@@ -25,7 +25,13 @@ type Room = {
   has_hybrid: boolean
 }
 
-const STATUS_OPTIONS = ["frei", "reserviert", "belegt", "gesperrt", "wartung"]
+const STATUS_OPTIONS = ["buchbar", "reserviert", "gesperrt", "wartung"]
+const STATUS_LABELS: Record<string, string> = {
+  buchbar: "Buchbar",
+  reserviert: "Reserviert",
+  gesperrt: "Gesperrt",
+  wartung: "Wartung",
+}
 
 export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([])
@@ -180,10 +186,12 @@ export default function RoomsPage() {
                                 </div>
                                 <div
                                   className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                    room.status === "frei" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"
+                                    room.status === "buchbar"
+                                      ? "bg-green-100 text-green-800"
+                                      : "bg-red-100 text-red-700"
                                   }`}
                                 >
-                                  {room.status === "frei" ? "Frei" : "Nicht verfügbar"}
+                                  {STATUS_LABELS[room.status] ?? room.status}
                                 </div>
                               </div>
 

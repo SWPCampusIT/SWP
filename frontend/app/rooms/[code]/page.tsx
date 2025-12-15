@@ -41,6 +41,8 @@ type RoomDetail = {
     start_time: string
     end_time: string
     status: string
+    max_participants: number
+    confirmed_participants: number
   }[]
 }
 
@@ -71,7 +73,6 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
   const availabilityDate = payload.availability_date ? new Date(payload.availability_date) : null
   const availabilitySlots = payload.availability_today ?? []
   const availabilityNote = payload.availability_note
-  const isBookable = payload.is_bookable
   const bookableReason = payload.bookable_reason
   const upcomingBookings = payload.upcoming_bookings ?? []
   const today = new Date()
@@ -100,10 +101,20 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
   })
 
   const locationLabel = `Gebäude ${room.building_code}, ${room.floor}. Etage`
+  const STATUS_LABELS: Record<string, string> = {
+    buchbar: "Buchbar",
+    reserviert: "Reserviert",
+    gesperrt: "Gesperrt",
+    wartung: "Wartung",
+  }
+  const UNBOOKABLE_ROOM_STATUSES = new Set(["gesperrt", "wartung"])
+  const statusLabel = STATUS_LABELS[room.status] ?? room.status
+  const isBookable = room.status === "buchbar"
+  const isHardBlocked = UNBOOKABLE_ROOM_STATUSES.has(room.status)
   const statusBadge = isBookable ? (
-    <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Buchbar</Badge>
+    <Badge className="bg-green-100 text-green-800 hover:bg-green-100">{statusLabel}</Badge>
   ) : (
-    <Badge className="bg-red-100 text-red-700 hover:bg-red-100">Nicht buchbar</Badge>
+    <Badge className="bg-red-100 text-red-700 hover:bg-red-100">{statusLabel}</Badge>
   )
   const availabilityLabel = availabilityDate
     ? new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "long" }).format(availabilityDate)
@@ -129,8 +140,8 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
             <span>{locationLabel}</span>
           </div>
           {room.name && <p className="text-muted-foreground text-sm mt-1">{room.name}</p>}
-          {!isBookable && bookableReason && (
-            <p className="text-red-600 text-sm mt-2">{bookableReason}</p>
+          {!isBookable && isHardBlocked && (
+            <p className="text-red-600 text-sm mt-2">{bookableReason ?? "Dieser Raum ist aktuell nicht buchbar."}</p>
           )}
         </div>
         <div className="flex gap-2">
@@ -151,7 +162,7 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
             <CardContent className="p-0">
               <div className="relative aspect-video">
                 <Image
-                  src="/placeholder.svg?height=400&width=800"
+                  src="/placeholder.svg"
                   alt={`Bild von Raum ${room.code}`}
                   fill
                   className="object-cover"

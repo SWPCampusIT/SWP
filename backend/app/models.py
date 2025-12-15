@@ -3,7 +3,7 @@ from uuid import UUID
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, field_validator, Field
+from pydantic import BaseModel, EmailStr, field_validator, Field, ConfigDict
 
 from backend.app.auth.password_policy import validate_password_strength
 
@@ -98,8 +98,7 @@ class RoomOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
     @field_validator("status", mode="before")
     @classmethod
@@ -127,6 +126,8 @@ class RoomUpcomingBooking(BaseModel):
     start_time: str
     end_time: str
     status: str
+    max_participants: int
+    confirmed_participants: int
 
 class RoomDetailResponse(BaseModel):
     room: RoomOut
@@ -151,8 +152,7 @@ class BookingInviteOut(BaseModel):
     invitee_name: str | None
     status: str
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RoomBookingCreate(BaseModel):
@@ -189,11 +189,11 @@ class RoomBookingOut(BaseModel):
     description: str | None
     group_type: str
     max_participants: int
+    confirmed_participants: int
     status: str
     invites: List[BookingInviteOut]
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RoomBookingListResponse(BaseModel):
@@ -215,6 +215,8 @@ class BookingInviteSummaryOut(BaseModel):
     end_time: datetime
     purpose: str
     description: str | None
+    max_participants: int
+    confirmed_participants: int
 
 
 class BookingInviteListResponse(BaseModel):

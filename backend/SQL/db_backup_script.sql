@@ -98,7 +98,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'room_status') THEN
-        CREATE TYPE room_status AS ENUM ('frei', 'reserviert', 'belegt', 'gesperrt', 'wartung');
+        CREATE TYPE room_status AS ENUM ('buchbar', 'reserviert', 'gesperrt', 'wartung');
     END IF;
 END
 $$;
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     room_number SMALLINT NOT NULL,
     name TEXT,
     capacity SMALLINT NOT NULL DEFAULT 0,
-    status room_status NOT NULL DEFAULT 'frei',
+    status room_status NOT NULL DEFAULT 'buchbar',
     has_beamer BOOLEAN NOT NULL DEFAULT false,
     has_hdmi BOOLEAN NOT NULL DEFAULT false,
     has_hybrid BOOLEAN NOT NULL DEFAULT false,
@@ -191,7 +191,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'booking_status') THEN
-        CREATE TYPE booking_status AS ENUM ('requested', 'confirmed', 'cancelled', 'completed', 'rejected');
+        CREATE TYPE booking_status AS ENUM ('confirmed', 'cancelled', 'rejected');
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'booking_invite_status') THEN
@@ -210,7 +210,8 @@ CREATE TABLE IF NOT EXISTS public.room_bookings (
     description TEXT,
     group_type VARCHAR(50) NOT NULL,
     max_participants INTEGER NOT NULL,
-    status booking_status NOT NULL DEFAULT 'requested',
+    confirmed_participants INTEGER NOT NULL DEFAULT 1,
+    status booking_status NOT NULL DEFAULT 'confirmed',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -475,7 +476,7 @@ SELECT
     )::int,
     code,
     CASE WHEN seats > 0 THEN seats ELSE 20 END,
-    'frei',
+    'buchbar',
     true,
     true,
     true,

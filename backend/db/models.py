@@ -122,9 +122,9 @@ class Room(Base):
     name = Column(String(100))
     capacity = Column(Integer, nullable=False, server_default=text("0"))
     status = Column(
-        Enum("frei", "reserviert", "belegt", "gesperrt", "wartung", name="room_status", create_type=False),
+        Enum("buchbar", "reserviert", "gesperrt", "wartung", name="room_status", create_type=False),
         nullable=False,
-        server_default=text("'frei'"),
+        server_default=text("'buchbar'"),
     )
     has_beamer = Column(Boolean, nullable=False, server_default=text("TRUE"))
     has_hdmi = Column(Boolean, nullable=False, server_default=text("TRUE"))
@@ -160,18 +160,17 @@ class RoomBooking(Base):
     description = Column(String)
     group_type = Column(String(50), nullable=False)
     max_participants = Column(Integer, nullable=False)
+    confirmed_participants = Column(Integer, nullable=False, server_default=text("1"))
     status = Column(
         Enum(
-            "requested",
             "confirmed",
             "cancelled",
-            "completed",
             "rejected",
             name="booking_status",
             create_type=False,
         ),
         nullable=False,
-        server_default=text("'requested'"),
+        server_default=text("'confirmed'"),
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

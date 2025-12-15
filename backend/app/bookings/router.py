@@ -16,9 +16,12 @@ from backend.app.models import (
     RoomBookingOut,
 )
 from backend.app.auth.router import require_session
-from backend.app.bookings.constants import (
+from backend.app.constants import (
+    BOOKING_INVITE_STATUSES,
+    BOOKING_STATUSES,
     CANCELLED_BOOKING_STATES,
     LOCAL_TZ,
+    ROOM_STATUSES,
     STUDENT_MAX_DURATION_HOURS,
     UNBOOKABLE_ROOM_STATES,
 )
@@ -141,13 +144,12 @@ def _cancel_conflicting_bookings_for_override(
     # Überprüfen welche Buchungen "überlappen" und nicht storniert sind
     overlapping = (
         db.query(RoomBooking)
-        .options(joinedload(RoomBooking.user))
         .filter(RoomBooking.room_id == room.room_id)
         .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
         .filter(RoomBooking.start_time < end_time)
         .filter(RoomBooking.end_time > start_time)
         #sperrt Datensätze um Race-Condition zu vermeiden
-        .with_for_update()
+        .with_for_update(of=RoomBooking)
         .all()
     )
     # Buchungen von Usern die nicht storniert werden dürfen (priviligiert Rechte)
@@ -172,7 +174,7 @@ def _cancel_conflicting_bookings_for_override(
 
     # Ansonsten wird der gebuchten Räume durch cancelled aktualisiert, damit der User mit höheren Rechten den Raum buchen kann
     for entry in cancellable:
-        entry.status = "cancelled"
+        entry.status = BOOKING_STATUSES["cancelled"]
         entry.updated_at = datetime.now(tz=LOCAL_TZ)
 
     if cancellable:
@@ -205,11 +207,9 @@ def _sync_room_status(db: Session, room: Room) -> None:
             is not None
         )
 
-    new_status = "frei"
-    if current_exists:
-        new_status = "belegt"
-    elif future_exists:
-        new_status = "reserviert"
+    new_status = ROOM_STATUSES["buchbar"]
+    if current_exists or future_exists:
+        new_status = ROOM_STATUSES["reserviert"]
 
     if room.status != new_status:
         room.status = new_status
@@ -254,6 +254,8 @@ def _invite_to_summary(invite: RoomBookingInvite) -> BookingInviteSummaryOut:
         end_time=booking.end_time,
         purpose=booking.purpose,
         description=booking.description,
+        max_participants=booking.max_participants,
+        confirmed_participants=booking.confirmed_participants,
     )
 
 
@@ -269,7 +271,7 @@ def _get_invite_by_code(db: Session, invite_code: UUID) -> RoomBookingInvite | N
 def _ensure_invite_access(invite: RoomBookingInvite, user: User) -> None:
     if invite.invitee_email != user.email:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Diese Einladung gehoert nicht zu deinem Konto.")
-    if invite.status != "pending":
+    if invite.status != BOOKING_INVITE_STATUSES["pending"]:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "Diese Einladung wurde bereits beantwortet.",
@@ -301,8 +303,11 @@ def create_booking(
     _ensure_within_hours(db, room, start_local, end_local)
     _cancel_conflicting_bookings_for_override(db, room, start_local, end_local, user)
     _ensure_no_overlap(db, room, start_local, end_local)
-    _apply_role_limits(user, payload.max_participants, start_local, end_local, room)
+    guest_count = max(payload.max_participants, 0)
+    total_participants = guest_count + 1  # Buchender zaehlt auto. mit
+    _apply_role_limits(user, total_participants, start_local, end_local, room)
 
+    initial_confirmed = 1
     booking = RoomBooking(
         room=room,
         user_id=user.id,
@@ -311,11 +316,22 @@ def create_booking(
         purpose=payload.purpose.strip(),
         description=payload.description,
         group_type=payload.group_type,
-        max_participants=payload.max_participants,
-        status="confirmed",
+        max_participants=total_participants,
+        confirmed_participants=initial_confirmed,
+        status=BOOKING_STATUSES["confirmed"],
     )
+    owner_email = user.email.strip().lower()
     if payload.invites:
-        booking.invites = [_normalize_invite_payload(invite) for invite in payload.invites]
+        normalized_invites = []
+        for invite in payload.invites:
+            target_email = str(invite.email).strip().lower()
+            if target_email == owner_email:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Du kannst dich nicht selbst einladen.",
+                )
+            normalized_invites.append(_normalize_invite_payload(invite))
+        booking.invites = normalized_invites
 
     db.add(booking)
     db.flush()
@@ -397,7 +413,26 @@ def accept_invite(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
     _ensure_invite_access(invite, user)
 
-    invite.status = "accepted"
+    booking = invite.booking
+    if booking.status in CANCELLED_BOOKING_STATES:
+        invite.status = BOOKING_INVITE_STATUSES["declined"]
+        db.commit()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Diese Einladung kann nicht mehr angenommen werden, da die Buchung nicht mehr aktiv ist.",
+        )
+
+    if booking.confirmed_participants >= booking.max_participants:
+        invite.status = BOOKING_INVITE_STATUSES["declined"]
+        db.commit()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Die Raumkapazität für diese Buchung ist bereits ausgeschöpft. Einladung wurde automatisch abgelehnt.",
+        )
+
+    invite.status = BOOKING_INVITE_STATUSES["accepted"]
+    booking.confirmed_participants += 1
+    booking.updated_at = datetime.now(tz=LOCAL_TZ)
     db.commit()
     db.refresh(invite)
     return _invite_to_summary(invite)
@@ -415,7 +450,7 @@ def decline_invite(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
     _ensure_invite_access(invite, user)
 
-    invite.status = "declined"
+    invite.status = BOOKING_INVITE_STATUSES["declined"]
     db.commit()
     db.refresh(invite)
     return _invite_to_summary(invite)

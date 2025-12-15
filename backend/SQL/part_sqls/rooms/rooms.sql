@@ -4,7 +4,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'room_status') THEN
-        CREATE TYPE room_status AS ENUM ('frei', 'reserviert', 'belegt', 'gesperrt', 'wartung');
+        CREATE TYPE room_status AS ENUM ('buchbar', 'reserviert', 'belegt', 'gesperrt', 'wartung');
     END IF;
 END
 $$;
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     room_number SMALLINT NOT NULL,
     name TEXT,
     capacity SMALLINT NOT NULL DEFAULT 0,
-    status room_status NOT NULL DEFAULT 'frei',
+    status room_status NOT NULL DEFAULT 'buchbar',
     has_beamer BOOLEAN NOT NULL DEFAULT false,
     has_hdmi BOOLEAN NOT NULL DEFAULT false,
     has_hybrid BOOLEAN NOT NULL DEFAULT false,

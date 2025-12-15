@@ -5,7 +5,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'booking_status') THEN
-        CREATE TYPE booking_status AS ENUM ('requested', 'confirmed', 'cancelled', 'completed', 'rejected');
+        CREATE TYPE booking_status AS ENUM ('confirmed', 'cancelled', 'rejected');
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'booking_invite_status') THEN
@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS public.room_bookings (
     description TEXT,
     group_type VARCHAR(50) NOT NULL,
     max_participants INTEGER NOT NULL,
-    status booking_status NOT NULL DEFAULT 'requested',
+    confirmed_participants INTEGER NOT NULL DEFAULT 1,
+    status booking_status NOT NULL DEFAULT 'confirmed',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

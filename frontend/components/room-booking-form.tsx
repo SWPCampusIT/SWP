@@ -168,11 +168,18 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   }, [availableTimes, currentCloseTime, startTime])
 
   const participantOptions = useMemo(() => {
-    if (capacity && capacity > 0) {
-      return Array.from({ length: capacity }, (_, index) => index + 1)
+    if (capacity && capacity > 1) {
+      const maxGuests = Math.max(capacity - 1, 1)
+      return Array.from({ length: maxGuests }, (_, index) => index + 1)
     }
-    return [5, 10, 15, 20, 25]
+    return [1, 2, 3, 4, 5]
   }, [capacity])
+
+  useEffect(() => {
+    if (!maxParticipants && participantOptions.length > 0) {
+      setMaxParticipants(String(participantOptions[0]))
+    }
+  }, [participantOptions, maxParticipants])
 
   const addInvite = () => {
     if (!inviteEmail) {
@@ -348,7 +355,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="start-time">Startzeit</Label>
-          <Select value={startTime} onValueChange={setStartTime} disabled={startOptions.length < 1}>
+          <Select value={startTime} onValueChange={setStartTime}>
             <SelectTrigger id="start-time">
               <SelectValue placeholder="Startzeit" />
             </SelectTrigger>
@@ -364,7 +371,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
         <div className="space-y-2">
           <Label htmlFor="end-time">Endzeit</Label>
-          <Select value={endTime} onValueChange={setEndTime} disabled={endOptions.length < 1 || !startTime}>
+          <Select value={endTime} onValueChange={setEndTime} disabled={!startTime}>
             <SelectTrigger id="end-time">
               <SelectValue placeholder="Endzeit" />
             </SelectTrigger>
@@ -401,7 +408,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
       <div className="space-y-2">
         <Label htmlFor="group-type">Art der Gruppe</Label>
-        <Select value={groupType} onValueChange={setGroupType} disabled={startOptions.length < 1}>
+        <Select value={groupType} onValueChange={setGroupType}>
           <SelectTrigger id="group-type">
             <SelectValue placeholder="Wähle eine Option" />
           </SelectTrigger>
@@ -414,12 +421,8 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="max-participants">Maximale Teilnehmerzahl</Label>
-        <Select
-          value={maxParticipants}
-          onValueChange={setMaxParticipants}
-          disabled={participantOptions.length === 0 || startOptions.length < 1}
-        >
+        <Label htmlFor="max-participants">Maximale Teilnehmer</Label>
+        <Select value={maxParticipants} onValueChange={setMaxParticipants}>
           <SelectTrigger id="max-participants">
             <SelectValue placeholder="Wähle eine Option" />
           </SelectTrigger>

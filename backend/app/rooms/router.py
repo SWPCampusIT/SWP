@@ -11,7 +11,7 @@ from backend.app.models import (
     RoomDetailResponse,
     BuildingHoursOut,
 )
-from backend.app.bookings.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
+from backend.app.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ def list_rooms( #Filter der Räume - Übergabe
     has_hybrid: bool | None = Query(default=None),
     status_filter: str | None = Query(
         default=None,
-        description="Filter nach Status (frei, reserviert, belegt, gesperrt, wartung)",
+        description="Filter nach Status (buchbar, reserviert, gesperrt, wartung)",
     ),
     db: Session = Depends(get_session),
 ):
@@ -67,14 +67,7 @@ def get_room(code: str, db: Session = Depends(get_session)):
 
     return RoomDetailResponse(
         room=RoomOut.model_validate(room, from_attributes=True),
-        building_hours=[
-            BuildingHoursOut(
-                weekday=entry.weekday,
-                open_time=entry.open_time.strftime("%H:%M"),
-                close_time=entry.close_time.strftime("%H:%M"),
-            )
-            for entry in hours
-        ],
+        building_hours=_build_weekly_hours_response(hours),
         availability_date=availability["date"].isoformat(),
         availability_today=availability["slots"],
         availability_note=availability["note"],
@@ -107,6 +100,29 @@ def _format_slot(start: datetime, end: datetime, status_label: str) -> dict:
         "end_time": end.strftime("%H:%M"),
         "status": status_label,
     }
+
+
+def _build_weekly_hours_response(entries: list[BuildingHours]) -> list[BuildingHoursOut]:
+    hours_map = {entry.weekday: entry for entry in entries}
+    result: list[BuildingHoursOut] = []
+    for weekday in range(1, 8):
+        base = hours_map.get(weekday)
+        if base:
+            open_time_value = base.open_time
+            close_time_value = base.close_time
+        else:
+            default = _default_hours_for_weekday(weekday)
+            if not default:
+                continue
+            open_time_value, close_time_value = default
+        result.append(
+            BuildingHoursOut(
+                weekday=weekday,
+                open_time=open_time_value.strftime("%H:%M"),
+                close_time=close_time_value.strftime("%H:%M"),
+            )
+        )
+    return result
 
 
 def _build_today_availability(db: Session, room: Room) -> dict:
@@ -193,6 +209,8 @@ def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[d
                 "start_time": start.isoformat(),
                 "end_time": end.isoformat(),
                 "status": status_value,
+                "max_participants": booking.max_participants,
+                "confirmed_participants": booking.confirmed_participants,
             }
         )
     return upcoming
