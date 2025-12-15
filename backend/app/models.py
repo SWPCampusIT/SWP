@@ -128,6 +128,8 @@ class RoomUpcomingBooking(BaseModel):
     status: str
     max_participants: int
     confirmed_participants: int
+    purpose: str
+    group_type: str
 
 class RoomDetailResponse(BaseModel):
     room: RoomOut

@@ -1,6 +1,7 @@
 "use client"
 
 import { FormEvent, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
@@ -109,6 +110,7 @@ function combineDateTime(date: Date, time: string) {
 }
 
 export default function RoomBookingForm({ roomCode, capacity, buildingHours }: RoomBookingFormProps) {
+  const router = useRouter()
   const [date, setDate] = useState<Date>()
   const [availableTimes, setAvailableTimes] = useState<string[]>([])
   const [startTime, setStartTime] = useState("")
@@ -299,6 +301,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
         title: "Buchung erstellt",
         description: "Der Raum wurde erfolgreich reserviert.",
       })
+      router.refresh()
       if (responseBody?.invites?.length) {
         setRecentInvites(
           responseBody.invites.map((invite: { invite_id: number; invite_code: string; invitee_email: string; invitee_name?: string | null }) => ({

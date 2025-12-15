@@ -299,6 +299,12 @@ def create_booking(
 
     if end_local <= start_local:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach der Startzeit liegen.")
+    now_local = datetime.now(LOCAL_TZ)
+    if start_local < now_local:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Vergangene Zeiträume können nicht mehr gebucht werden.",
+        )
 
     _ensure_within_hours(db, room, start_local, end_local)
     _cancel_conflicting_bookings_for_override(db, room, start_local, end_local, user)

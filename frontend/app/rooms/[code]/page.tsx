@@ -43,6 +43,8 @@ type RoomDetail = {
     status: string
     max_participants: number
     confirmed_participants: number
+    purpose: string
+    group_type: string
   }[]
 }
 
@@ -100,6 +102,60 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
     return { isoDate, label, entries }
   })
 
+  const DAY_START_HOUR = 6
+  const DAY_END_HOUR = 21
+  const TOTAL_HOURS = Math.max(DAY_END_HOUR - DAY_START_HOUR, 1)
+  const HOUR_BLOCK_PX = 48
+  const calendarRows = Array.from({ length: TOTAL_HOURS }, (_, index) => DAY_START_HOUR + index)
+  const calendarHeight = TOTAL_HOURS * HOUR_BLOCK_PX
+  const timelineStartMinutes = DAY_START_HOUR * 60
+  const timelineTotalMinutes = TOTAL_HOURS * 60
+  const pxPerMinute = HOUR_BLOCK_PX / 60
+  const MIN_BLOCK_MINUTES = 30
+
+  const formatTime = (date: Date) => new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(date)
+  const getBookingTitle = (entry: RoomDetail["upcoming_bookings"][number]) =>
+    entry.group_type === "private" ? "Private Gruppe" : entry.purpose ?? "Reservierung"
+
+  const renderDayEntries = (dayEntries: typeof plannerDays[number]["entries"]) => {
+    if (!dayEntries.length) {
+      return null
+    }
+    return dayEntries.map((entry, index) => {
+      const start = new Date(entry.start_time)
+      const end = new Date(entry.end_time)
+      const bookingTitle = getBookingTitle(entry)
+      const startMinutes = start.getHours() * 60 + start.getMinutes()
+      const normalizedStart = Math.max(startMinutes - timelineStartMinutes, 0)
+      const rawDuration = Math.max((end.getTime() - start.getTime()) / 60000, MIN_BLOCK_MINUTES)
+      const remainingMinutes = timelineTotalMinutes - normalizedStart
+      if (remainingMinutes <= 0) {
+        return null
+      }
+      const durationMinutes = Math.min(rawDuration, remainingMinutes)
+      const topPx = normalizedStart * pxPerMinute
+      const heightPx = Math.min(durationMinutes * pxPerMinute, Math.max(calendarHeight - topPx, pxPerMinute * MIN_BLOCK_MINUTES))
+      return (
+        <div
+          key={`${entry.start_time}-${entry.end_time}-${index}`}
+          className="absolute left-1 right-1 overflow-hidden rounded-md border border-blue-300 bg-blue-50/90 p-2 text-[10px] leading-tight shadow-sm space-y-0.5"
+          style={{
+            top: `${topPx}px`,
+            height: `${heightPx}px`,
+          }}
+        >
+          <p className="font-semibold text-blue-900 truncate">{bookingTitle}</p>
+          <p className="text-blue-800">
+            {formatTime(start)} – {formatTime(end)}
+          </p>
+          <p className="text-blue-700">
+            {entry.confirmed_participants}/{entry.max_participants} bestätigt
+          </p>
+        </div>
+      )
+    })
+  }
+
   const locationLabel = `Gebäude ${room.building_code}, ${room.floor}. Etage`
   const STATUS_LABELS: Record<string, string> = {
     buchbar: "Buchbar",
@@ -156,8 +212,8 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div className="md:col-span-2 space-y-8">
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,2.2fr)_minmax(250px,0.7fr)]">
+        <div className="space-y-8">
           <Card>
             <CardContent className="p-0">
               <div className="relative aspect-video">
@@ -222,55 +278,57 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Raumplaner NUR ENTWURF später über Kalenderintegration</CardTitle>
-                  <CardDescription>Buchungen der nächsten 7 Tage</CardDescription>
+                  <CardTitle>Wochenplaner</CardTitle>
+                  <CardDescription></CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {plannerDays.map((day) => (
-                      <div key={day.isoDate} className="rounded-lg border p-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold">{day.label}</span>
-                          <Badge variant="outline" className="text-xs">
-                            {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
-                          </Badge>
+                    <div className="overflow-x-auto">
+                      <div className="min-w-[960px]">
+                        <div className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-t-lg border border-b-0 bg-muted/40 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          <div className="px-2 py-3 text-center">Zeit</div>
+                          {plannerDays.map((day) => (
+                            <div key={`${day.isoDate}-header`} className="px-2 py-3 text-center text-foreground">
+                              <div className="text-xs font-semibold">{day.label}</div>
+                              <div className="text-[10px] font-normal text-muted-foreground">
+                                {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        {day.entries.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">Keine Reservierungen</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {day.entries.map((entry, index) => {
-                              const start = new Date(entry.start_time)
-                              const end = new Date(entry.end_time)
-                              const startTime = new Intl.DateTimeFormat("de-DE", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              }).format(start)
-                              const endTime = new Intl.DateTimeFormat("de-DE", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              }).format(end)
-                              return (
-                                <div
-                                  key={`${entry.start_time}-${index}`}
-                                  className="flex items-center justify-between rounded border px-3 py-2"
-                                >
-                                  <div>
-                                    <p className="text-sm font-medium">
-                                      {startTime} – {endTime}
-                                    </p>
-                                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                                      {entry.status}
-                                    </p>
-                                  </div>
-                                  <Clock className="h-4 w-4 text-muted-foreground" />
-                                </div>
-                              )
-                            })}
+                        <div
+                          className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-b-lg border bg-background"
+                          style={{ height: `${calendarHeight}px` }}
+                        >
+                          <div className="relative border-r bg-muted/30">
+                            {calendarRows.map((hour) => (
+                              <div
+                                key={`hour-${hour}`}
+                                className="flex h-12 items-start justify-end pr-2 text-[11px] text-muted-foreground"
+                              >
+                                <span>{String(hour).padStart(2, "0")}:00</span>
+                              </div>
+                            ))}
                           </div>
-                        )}
+                          {plannerDays.map((day) => (
+                            <div
+                              key={`${day.isoDate}-column`}
+                              className="relative border-l border-muted-foreground/20 bg-background"
+                            >
+                              <div className="absolute inset-0 pointer-events-none">
+                                {calendarRows.map((hour) => (
+                                  <div
+                                    key={`${day.isoDate}-grid-${hour}`}
+                                    className="h-12 border-t border-dashed border-muted-foreground/20"
+                                  />
+                                ))}
+                              </div>
+                              <div className="relative h-full">{renderDayEntries(day.entries)}</div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -320,7 +378,7 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
           </Tabs>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-6 md:pl-4">
           <Card>
             <CardHeader>
               <CardTitle>Raum buchen</CardTitle>

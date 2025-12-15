@@ -211,6 +211,8 @@ def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[d
                 "status": status_value,
                 "max_participants": booking.max_participants,
                 "confirmed_participants": booking.confirmed_participants,
+                "purpose": booking.purpose,
+                "group_type": booking.group_type,
             }
         )
     return upcoming
