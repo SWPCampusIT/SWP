@@ -1,8 +1,6 @@
---
+﻿--
 -- PostgreSQL database dump
 --
-
-\restrict q4Qpdp4B1cg76ziLQgd28U9urYQfiIoJz9RbWLQVhXjuyz4mqvU9QSyvWuq1Geu
 
 -- Dumped from database version 15.15 (Debian 15.15-1.pgdg13+1)
 -- Dumped by pg_dump version 15.15 (Debian 15.15-1.pgdg13+1)
@@ -76,12 +74,11 @@ INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_
 -- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
+INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (1, 'admin@hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'System', 'Admin', true, false, 0, '2025-12-06 19:39:12.923263+00', '2025-12-06 19:39:12.923263+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (3, 'christian.scheffer@hs-bochum.de', '$2b$12$4h/Plv0ALwHPYLn3NGG.ke3neeLzQwlArfV1fS9VmV8j6ONKdAioi', 'Christian', 'Scheffer', true, false, 0, '2025-12-06 19:46:55.839053+00', '2025-12-06 19:47:02.414317+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (4, 'test3@stud.hs-bochum.de', '$2b$12$ug7.1Egj7K0ELGWVp5qItuTQzXSY2gQETKTDkKbfABDf0NgV.tKwq', 'Test', NULL, false, false, 0, '2025-12-06 22:33:47.732934+00', '2025-12-06 22:33:47.732934+00');
 INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (6, 'omar.alkadi@stud.hs-bochum.de', '$2b$12$L1JDORcxGIsY7CHEXgfWc.17wwLK/u6gV4UhSKZOlEeCfKuiW65CG', 'Omar', 'Alkadi', true, false, 0, '2025-12-07 15:00:48.367944+00', '2025-12-07 15:00:55.950687+00');
-INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (2, 'test1@stud.hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'Test', NULL, true, false, 0, '2025-12-06 19:43:41.714747+00', '2025-12-15 14:43:57.49243+00');
-INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (7, 'anja.tenberge@hs-bochum.de', '$2b$12$ltSDxiDCk6r8T9pR1q1BTumxbXSLCK89kLtaGv9LRXsFxxH0POV8y', 'Anja', 'Tenberge', true, false, 0, '2025-12-15 14:53:56.785487+00', '2025-12-15 14:54:20.911+00');
-INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (1, 'test@stud.hs-bochum.de', '$2b$12$H0gKvHBU.0FED8r4CcXRwueVqHcZdIx9OIkwXonBzJdURsMCBmSvi', 'Test', NULL, true, false, 0, '2025-12-06 19:39:12.923263+00', '2025-12-15 18:13:07.254647+00');
+INSERT INTO public.users (id, email, hashed_password, first_name, last_name, is_active, is_banned, failed_login_attempts, created_at, updated_at) VALUES (2, 'test1@stud.hs-bochum.de', '$2b$12$75zBHIEtKmZkUPN2fUFEeefez77rXPTDJGxy4DKi1L9nWA8xLgXQi', 'Test', NULL, true, false, 0, '2025-12-06 19:43:41.714747+00', '2025-12-16 18:03:46.755952+00');
 
 
 --
@@ -370,22 +367,20 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('576a007d-a9b2-40fc-a035-bf9876c231dc', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 6, '2025-12-08 06:00:00+00', '2025-12-08 14:00:00+00', 'ET_PRR', 'qwe', 'private', 2, 2, 'confirmed', '2025-12-07 15:58:40.126933+00', '2025-12-07 15:58:40.126933+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('5b766251-739b-494e-8a21-9bf2ceb155ac', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-11 06:00:00+00', '2025-12-11 10:00:00+00', 'gfdasa', 'dasfg', 'public', 1, 1, 'confirmed', '2025-12-07 16:00:48.055256+00', '2025-12-07 16:00:48.055256+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('0a4e5bc4-68d5-4b29-9fe3-05cc20df9530', '781c76a3-c6e5-4818-a1d0-d6b066ab2d31', 1, '2025-12-17 09:00:00+00', '2025-12-17 16:00:00+00', 'jghfdj', 'asdag', 'course', 1, 1, 'confirmed', '2025-12-07 16:03:23.161894+00', '2025-12-07 16:03:23.161894+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('761445a6-0298-484e-a66e-bc5f00779170', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-20 16:00:00+00', '2025-12-20 17:00:00+00', 'test1', 'test1', 'private', 2, 2, 'cancelled', '2025-12-15 14:42:52.358721+00', '2025-12-15 14:52:41.778889+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('ccf4ed59-62f9-4851-917f-36f68d6fecd9', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-20 05:00:00+00', '2025-12-20 15:00:00+00', 'test', 'test', 'private', 2, 1, 'cancelled', '2025-12-15 14:41:18.505639+00', '2025-12-15 14:52:41.778907+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('a480304a-2ed9-4cac-a1b4-e364c11d5aa3', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 3, '2025-12-20 05:00:00+00', '2025-12-20 17:00:00+00', 'vorlesung', NULL, 'course', 20, 1, 'confirmed', '2025-12-15 14:52:41.746036+00', '2025-12-15 14:52:41.746036+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('78dea170-cbab-48d5-b54b-843b662db6c1', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 7, '2026-01-01 05:00:00+00', '2026-01-01 20:00:00+00', 'medizin1', NULL, 'public', 15, 1, 'confirmed', '2025-12-15 16:37:35.495503+00', '2025-12-15 16:37:35.495503+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('20d14935-6bef-4a4f-bcf6-0487a0119002', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 7, '2025-07-01 08:00:00+00', '2025-07-01 10:00:00+00', 'test_curl', NULL, 'private', 2, 1, 'confirmed', '2025-12-15 16:46:25.1393+00', '2025-12-15 16:46:25.1393+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('0c0f0c0d-21fe-482f-9498-01089d6c3b95', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-19 08:00:00+00', '2025-12-19 09:00:00+00', 'testbuchung1', NULL, 'public', 2, 1, 'cancelled', '2025-12-15 18:14:15.33263+00', '2025-12-15 18:26:24.950777+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('6da27a35-eb8d-4c38-8e96-b857668d202e', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-19 05:00:00+00', '2025-12-19 07:00:00+00', 'Testbuchung', NULL, 'private', 2, 1, 'cancelled', '2025-12-15 18:13:42.900205+00', '2025-12-15 18:26:24.950745+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('eb2d125e-626d-4f2d-b20b-9577eb234b7e', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-19 09:00:00+00', '2025-12-19 11:00:00+00', 'test1', NULL, 'private', 2, 1, 'cancelled', '2025-12-15 18:21:18.260772+00', '2025-12-15 18:26:24.950784+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('d7bbf3ad-c5d2-441f-bfe6-6651db82dad0', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 7, '2025-12-19 05:00:00+00', '2025-12-19 10:00:00+00', 'Übung Med.', NULL, 'course', 20, 1, 'confirmed', '2025-12-15 18:26:24.930783+00', '2025-12-15 18:26:24.930783+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('503c1b10-dc4a-41da-b86e-6d5c22596018', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-16 15:00:00+00', '2025-12-16 16:00:00+00', 'StudentB', NULL, 'public', 4, 1, 'confirmed', '2025-12-16 14:23:30.053582+00', '2025-12-16 14:23:30.053582+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('8aec9352-7687-430f-9810-ae177f5e8091', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-16 16:00:00+00', '2025-12-16 18:00:00+00', 'studentb1', NULL, 'public', 2, 1, 'confirmed', '2025-12-16 14:24:08.050362+00', '2025-12-16 14:24:08.050362+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('982d74e8-0d27-4a9a-bd8d-e10c8a2f91bb', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-27 08:00:00+00', '2025-12-27 10:00:00+00', 'Testbuchung per Curl', 'Dev-Test', 'public', 4, 1, 'confirmed', '2025-12-16 15:23:55.442584+00', '2025-12-16 15:23:55.442584+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('aeeff561-c2da-4c3d-a56a-f8de677e3bd3', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-18 05:00:00+00', '2025-12-18 07:00:00+00', 'test', NULL, 'private', 2, 1, 'cancelled', '2025-12-15 18:19:28.388683+00', '2025-12-16 15:59:02.689843+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('992a4799-fb58-4944-99b0-768192793858', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 7, '2025-12-18 06:00:00+00', '2025-12-18 09:00:00+00', 'Vorbesprechung Prakt.', NULL, 'course', 20, 1, 'confirmed', '2025-12-16 15:59:02.667505+00', '2025-12-16 15:59:02.667505+00');
 INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('31822e0c-931f-460b-84d7-0ab1e1ca52f6', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-17 06:00:00+00', '2025-12-17 15:00:00+00', 'Lerngruppe: Klausur', NULL, 'public', 3, 1, 'cancelled', '2025-12-16 16:01:16.226133+00', '2025-12-16 16:03:17.00964+00');
-INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('71159442-a8de-40dc-aabb-19e72cfa9154', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 7, '2025-12-17 06:00:00+00', '2025-12-17 08:00:00+00', 'testan', NULL, 'course', 2, 1, 'confirmed', '2025-12-16 16:03:17.001788+00', '2025-12-16 16:03:17.001788+00');
+INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('761445a6-0298-484e-a66e-bc5f00779170', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 1, '2025-12-20 16:00:00+00', '2025-12-20 17:00:00+00', 'test1', 'test1', 'private', 2, 1, 'cancelled', '2025-12-15 14:42:52.358721+00', '2025-12-16 18:05:15.189542+00');
+INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('ba1053e6-e1be-4a7b-a0b4-7706a5d632be', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 2, '2025-12-18 05:00:00+00', '2025-12-18 06:00:00+00', 'Erfolgreich bearbeitet', 'Beschreibung bearbeitet', 'course', 3, 2, 'confirmed', '2025-12-16 17:43:15.432868+00', '2025-12-16 18:09:04.410861+00');
+INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('24c99848-dd50-441e-976b-4ba1d3a2d174', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 2, '2025-12-19 07:00:00+00', '2025-12-19 08:00:00+00', 'Test_test', 'tesssssssssst', 'private', 2, 2, 'cancelled', '2025-12-16 16:58:13.901424+00', '2025-12-16 18:09:23.666669+00');
+INSERT INTO public.room_bookings (booking_id, room_id, user_id, start_time, end_time, purpose, description, group_type, max_participants, confirmed_participants, status, created_at, updated_at) VALUES ('0a05e7a0-b6cd-48a0-913d-1d53459e33cb', 'd362adf5-1d58-4d6c-80f4-646dbd949925', 6, '2025-12-17 05:00:00+00', '2025-12-17 07:00:00+00', 'Buchungen_Test', 'testtesttest', 'course', 2, 2, 'confirmed', '2025-12-16 18:11:28.067233+00', '2025-12-16 18:12:19.868025+00');
 
 
 --
@@ -396,14 +391,18 @@ INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, i
 INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (2, '576a007d-a9b2-40fc-a035-bf9876c231dc', 'test@stud.hs-bochum.de', 'test', '7bbb0270-9c38-46ca-be17-75709ac4ae2d', 'accepted', '2025-12-07 15:58:40.126933+00');
 INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (3, '5b766251-739b-494e-8a21-9bf2ceb155ac', 'test@stud.hs-bochum.de', 'test', 'ebe659a2-f833-487c-969b-b8eb8bd40997', 'declined', '2025-12-07 16:00:48.055256+00');
 INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (4, '0a4e5bc4-68d5-4b29-9fe3-05cc20df9530', 'test@stud.hs-bochum.de', 'test', '0fed4dd0-59bf-4a22-adb0-84174e8bc623', 'accepted', '2025-12-07 16:03:23.161894+00');
-INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (5, '761445a6-0298-484e-a66e-bc5f00779170', 'test1@stud.hs-bochum.de', NULL, 'a0c50e6d-4f07-43e4-bac8-4683ee94d11f', 'accepted', '2025-12-15 14:42:52.358721+00');
 INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (6, '31822e0c-931f-460b-84d7-0ab1e1ca52f6', 'test1@stud.hs-bochum.de', NULL, 'f74214ee-61d6-4fe4-9b41-211a58178e78', 'cancelled', '2025-12-16 16:01:16.226133+00');
+INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (8, 'ba1053e6-e1be-4a7b-a0b4-7706a5d632be', 'omar.alkadi@stud.hs-bochum.de', 'Omar', '5b9fec75-77ae-4720-8570-2d8cdda1785f', 'accepted', '2025-12-16 17:43:15.432868+00');
+INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (5, '761445a6-0298-484e-a66e-bc5f00779170', 'test1@stud.hs-bochum.de', NULL, 'a0c50e6d-4f07-43e4-bac8-4683ee94d11f', 'cancelled', '2025-12-15 14:42:52.358721+00');
+INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (7, '24c99848-dd50-441e-976b-4ba1d3a2d174', 'omar.alkadi@stud.hs-bochum.de', 'omar', '19af479e-1330-4835-954a-85287e19c9f3', 'cancelled', '2025-12-16 16:58:13.901424+00');
+INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, invitee_name, invite_code, status, created_at) VALUES (9, '0a05e7a0-b6cd-48a0-913d-1d53459e33cb', 'test1@stud.hs-bochum.de', 'test1', '3b443c07-5544-4b7f-9f2c-a8d9ca901644', 'accepted', '2025-12-16 18:11:28.067233+00');
 
 
 --
 -- Data for Name: sessions; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
+INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('KtRtxUaoldd_pUGT0SrXOyx0nplf1nxbgt2RoMyYKxlnQJy7FAeq2n-a-ru_U8N3pF4umpkHl9872N8kCR3kzQ', 2, '2025-12-16 18:12:15.540419+00', '2025-12-16 18:42:15.752548+00', '2025-12-16 18:36:34.432985+00');
 
 
 --
@@ -415,49 +414,48 @@ INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (2, 1, '202
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (3, 4, '2025-12-06 19:46:55.839053+00');
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (4, 1, '2025-12-06 22:33:47.732934+00');
 INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (6, 1, '2025-12-07 15:00:48.367944+00');
-INSERT INTO public.user_roles (user_id, role_id, assigned_at) VALUES (7, 4, '2025-12-15 14:53:56.785487+00');
 
 
 --
 -- Name: building_hours_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.building_hours_id_seq', 48, true);
+SELECT pg_catalog.setval('public.building_hours_id_seq', 1, false);
 
 
 --
 -- Name: email_verifications_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.email_verifications_id_seq', 8, true);
+SELECT pg_catalog.setval('public.email_verifications_id_seq', 9, true);
 
 
 --
 -- Name: password_reset_tokens_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.password_reset_tokens_id_seq', 1, true);
+SELECT pg_catalog.setval('public.password_reset_tokens_id_seq', 1, false);
 
 
 --
 -- Name: prof_validierung_id_seq; Type: SEQUENCE SET; Schema: public; Owner: swp_app_rw
 --
 
-SELECT pg_catalog.setval('public.prof_validierung_id_seq', 87, true);
+SELECT pg_catalog.setval('public.prof_validierung_id_seq', 1, false);
 
 
 --
 -- Name: roles_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.roles_id_seq', 4, true);
+SELECT pg_catalog.setval('public.roles_id_seq', 1, false);
 
 
 --
 -- Name: room_booking_invites_invite_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.room_booking_invites_invite_id_seq', 6, true);
+SELECT pg_catalog.setval('public.room_booking_invites_invite_id_seq', 9, true);
 
 
 --
@@ -471,5 +469,4 @@ SELECT pg_catalog.setval('public.users_id_seq', 7, true);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict q4Qpdp4B1cg76ziLQgd28U9urYQfiIoJz9RbWLQVhXjuyz4mqvU9QSyvWuq1Geu
 

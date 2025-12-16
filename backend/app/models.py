@@ -195,8 +195,27 @@ class RoomBookingOut(BaseModel):
     confirmed_participants: int
     status: str
     invites: List[BookingInviteOut]
+    owner_id: int
+    participant_status: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RoomBookingUpdate(BaseModel):
+    start_time: datetime | None = None
+    end_time: datetime | None = None
+    purpose: str | None = None
+    description: str | None = None
+    group_type: Literal["private", "public", "course"] | None = None
+    max_participants: int | None = None
+    cancel: bool = False
+
+    @field_validator("max_participants")
+    @classmethod
+    def validate_max_participants(cls, value: int | None) -> int | None:
+        if value is not None and value <= 0:
+            raise ValueError("Teilnehmerzahl muss positiv sein.")
+        return value
 
 
 class RoomBookingListResponse(BaseModel):

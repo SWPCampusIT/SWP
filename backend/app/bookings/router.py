@@ -1,5 +1,5 @@
 from datetime import datetime, time
-from typing import Tuple
+from typing import Tuple, List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,10 +10,13 @@ from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvit
 from backend.app.models import (
     BookingInviteDetailResponse,
     BookingInviteListResponse,
+    BookingInviteOut,
     BookingInviteSummaryOut,
     RoomBookingCreate,
     RoomBookingListResponse,
     RoomBookingOut,
+    RoomBookingUpdate,
+    RoomOut,
 )
 from backend.app.auth.router import require_session
 from backend.app.constants import (
@@ -110,15 +113,23 @@ def _default_hours_for_weekday(weekday: int) -> tuple[time, time] | None:
     return open_time_value, close_time_value
 
 #Sicherstellen, dass nicht mehrere Buchungen zur selben Zeit gebucht werden können
-def _ensure_no_overlap(db: Session, room: Room, start_time: datetime, end_time: datetime) -> None:
-    overlapping = (
+def _ensure_no_overlap(
+    db: Session,
+    room: Room,
+    start_time: datetime,
+    end_time: datetime,
+    ignore_booking_id: UUID | None = None,
+) -> None:
+    query = (
         db.query(RoomBooking)
         .filter(RoomBooking.room_id == room.room_id)
         .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
         .filter(RoomBooking.start_time < end_time)
         .filter(RoomBooking.end_time > start_time)
-        .first()
     )
+    if ignore_booking_id:
+        query = query.filter(RoomBooking.booking_id != ignore_booking_id)
+    overlapping = query.first()
     if overlapping:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -137,6 +148,23 @@ def _cancel_booking(booking: RoomBooking, new_status: str | None = None) -> None
     for invite in booking.invites:
         invite.status = BOOKING_INVITE_STATUSES["cancelled"]
 
+
+def _can_edit_booking(user: User, booking: RoomBooking) -> bool:
+    if booking.user_id == user.id:
+        return True
+    return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
+
+
+def _can_view_booking(user: User, booking: RoomBooking) -> bool:
+    if booking.user_id == user.id:
+        return True
+    normalized = user.email.strip().lower()
+    return any(invite.invitee_email == normalized for invite in booking.invites) or _can_view_all(user)
+
+
+def _normalize_email(value: str) -> str:
+    return value.strip().lower()
+
 # FÜr User mit höheren Rechten um Buchungen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
 def _cancel_conflicting_bookings_for_override(
     db: Session,
@@ -144,22 +172,25 @@ def _cancel_conflicting_bookings_for_override(
     start_time: datetime,
     end_time: datetime,
     acting_user: User,
+    ignore_booking_id: UUID | None = None,
 ) -> None:
-    #Prüft ob Rechte vorhanden sind, wenn nicht wird die Fehlermeldung in der Route für neue Raumbuchungen ermittelt und zurückgegeben
+    #Prueft ob Rechte vorhanden sind, wenn nicht wird die Fehlermeldung in der Route fuer neue Raumbuchungen ermittelt und zurueckgegeben
     if not _has_override_privileges(acting_user):
         return
 
-    # Überprüfen welche Buchungen "überlappen" und nicht storniert sind
-    overlapping = (
+    query = (
         db.query(RoomBooking)
+        .options(joinedload(RoomBooking.user))
         .filter(RoomBooking.room_id == room.room_id)
         .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
         .filter(RoomBooking.start_time < end_time)
         .filter(RoomBooking.end_time > start_time)
-        #sperrt Datensätze um Race-Condition zu vermeiden
+        #sperrt Datensaetze um Race-Condition zu vermeiden
         .with_for_update(of=RoomBooking)
-        .all()
     )
+    if ignore_booking_id:
+        query = query.filter(RoomBooking.booking_id != ignore_booking_id)
+    overlapping = query.all()
     # Buchungen von Usern die nicht storniert werden dürfen (priviligiert Rechte)
     protected_conflicts = []
     # Buchungen von Usern die STORNIER werden dürfen (niedrige Rechte z.B. Student)
@@ -243,6 +274,37 @@ def _normalize_invite_payload(invite_payload):
     name = invite_payload.full_name.strip() if invite_payload.full_name else None
     return RoomBookingInvite(invitee_email=email, invitee_name=name)
 
+# Hilfsmethode zur Serialisierung eines Bookings
+def _booking_to_response(booking: RoomBooking, participant_status: str | None = None) -> RoomBookingOut:
+    room_payload = RoomOut.model_validate(booking.room, from_attributes=True)
+    invite_payloads = [BookingInviteOut.model_validate(entry, from_attributes=True) for entry in booking.invites]
+    return RoomBookingOut(
+        booking_id=booking.booking_id,
+        room=room_payload,
+        start_time=booking.start_time,
+        end_time=booking.end_time,
+        purpose=booking.purpose,
+        description=booking.description,
+        group_type=booking.group_type,
+        max_participants=booking.max_participants,
+        confirmed_participants=booking.confirmed_participants,
+        status=booking.status if isinstance(booking.status, str) else booking.status.value,
+        invites=invite_payloads,
+        owner_id=booking.user_id,
+        participant_status=participant_status,
+    )
+
+
+def _participant_status_for_user(booking: RoomBooking, user: User) -> str | None:
+    if booking.user_id == user.id:
+        return None
+    normalized = _normalize_email(user.email)
+    for invite in booking.invites:
+        if invite.invitee_email == normalized:
+            return invite.status
+    return None
+
+# Erstellt eine kompakte Invite-DTO inkl. Raum- und Buchungsdaten
 def _invite_to_summary(invite: RoomBookingInvite) -> BookingInviteSummaryOut:
     booking = invite.booking
     room = booking.room
@@ -266,6 +328,7 @@ def _invite_to_summary(invite: RoomBookingInvite) -> BookingInviteSummaryOut:
     )
 
 
+# Holt eine Einladung anhand des öffentlichen Invite-Codes
 def _get_invite_by_code(db: Session, invite_code: UUID) -> RoomBookingInvite | None:
     return (
         db.query(RoomBookingInvite)
@@ -275,8 +338,9 @@ def _get_invite_by_code(db: Session, invite_code: UUID) -> RoomBookingInvite | N
     )
 
 
+# Stellt sicher, dass nur der eingeladene Nutzer auf offene Einladungen zugreifen darf
 def _ensure_invite_access(invite: RoomBookingInvite, user: User) -> None:
-    if invite.invitee_email != user.email:
+    if invite.invitee_email != _normalize_email(user.email):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Diese Einladung gehoert nicht zu deinem Konto.")
     if invite.status != BOOKING_INVITE_STATUSES["pending"]:
         raise HTTPException(
@@ -352,11 +416,11 @@ def create_booking(
     db.commit()
     db.refresh(booking)
 
-    return RoomBookingOut.model_validate(booking, from_attributes=True)
+    return _booking_to_response(booking)
 
 # Prüfung ob User Rollen mit erweiterte Einsichtsrechte hat (z.B. Student kann nur eigene Buchungen sehen, Admin und Facil. alle!)
 def _can_view_all(user: User) -> bool:
-    return bool({"admin", "faculty"} & _user_roles(user))
+    return bool({"admin", "faculty", "prof"} & _user_roles(user))
 
 # Route zum Auflisten der Buchungen
 # Filtermöglichkeit gesetzt, muss noch im frontend angepasst werden
@@ -364,10 +428,15 @@ def _can_view_all(user: User) -> bool:
 def list_bookings(
     room_code: str | None = Query(default=None),
     status_filter: str | None = Query(default=None),
+    include_invites: bool = Query(
+        default=True,
+        description="Zeigt neben eigenen Buchungen auch Einladungen an.",
+    ),
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
     _, user = session_info
+    normalized_email = _normalize_email(user.email)
     query = (
         db.query(RoomBooking)
         .join(Room)
@@ -383,13 +452,41 @@ def list_bookings(
     if status_filter:
         query = query.filter(RoomBooking.status == status_filter)
 
-    bookings = query.order_by(RoomBooking.start_time.asc()).all()
-    return RoomBookingListResponse(
-        bookings=[RoomBookingOut.model_validate(entry, from_attributes=True) for entry in bookings]
-    )
+    booking_map: dict[UUID, RoomBookingOut] = {}
+    for entry in query.order_by(RoomBooking.start_time.asc()).all():
+        booking_map[entry.booking_id] = _booking_to_response(entry)
+
+    if include_invites:
+        invite_query = (
+            db.query(RoomBookingInvite)
+            .join(RoomBooking)
+            .join(Room)
+            .options(
+                joinedload(RoomBookingInvite.booking).joinedload(RoomBooking.room),
+                joinedload(RoomBookingInvite.booking).selectinload(RoomBooking.invites),
+            )
+            .filter(RoomBookingInvite.invitee_email == normalized_email)
+            .filter(RoomBookingInvite.status.in_(
+                [BOOKING_INVITE_STATUSES["pending"], BOOKING_INVITE_STATUSES["accepted"]]
+            ))
+        )
+        if room_code:
+            invite_query = invite_query.filter(Room.code == room_code)
+        if status_filter:
+            invite_query = invite_query.filter(RoomBooking.status == status_filter)
+
+        for invite in invite_query.all():
+            booking = invite.booking
+            if booking.booking_id in booking_map:
+                continue
+            booking_map[booking.booking_id] = _booking_to_response(booking, participant_status=invite.status)
+
+    sorted_bookings = sorted(booking_map.values(), key=lambda entry: entry.start_time)
+    return RoomBookingListResponse(bookings=sorted_bookings)
 
 
 @router.get("/invites", response_model=BookingInviteListResponse)
+# Listet alle Einladungen für den eingeloggten Nutzer
 def list_invites_for_user(
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
@@ -399,7 +496,7 @@ def list_invites_for_user(
         db.query(RoomBookingInvite)
         .join(RoomBooking)
         .options(joinedload(RoomBookingInvite.booking).joinedload(RoomBooking.room))
-        .filter(RoomBookingInvite.invitee_email == user.email)
+        .filter(RoomBookingInvite.invitee_email == _normalize_email(user.email))
         .order_by(RoomBooking.start_time.asc())
         .all()
     )
@@ -407,6 +504,7 @@ def list_invites_for_user(
 
 
 @router.get("/invites/{invite_code}", response_model=BookingInviteDetailResponse)
+# Liefert Metadaten zu einem Invite-Code (für öffentliche Links)
 def get_invite(invite_code: UUID, db: Session = Depends(get_session)):
     invite = _get_invite_by_code(db, invite_code)
     if not invite:
@@ -415,6 +513,7 @@ def get_invite(invite_code: UUID, db: Session = Depends(get_session)):
 
 
 @router.post("/invites/{invite_code}/accept", response_model=BookingInviteSummaryOut)
+# Markiert eine Einladung als akzeptiert (nur invitee selbst)
 def accept_invite(
     invite_code: UUID,
     session_info: Tuple[str, User] = Depends(require_session),
@@ -452,6 +551,7 @@ def accept_invite(
 
 
 @router.post("/invites/{invite_code}/decline", response_model=BookingInviteSummaryOut)
+# Markiert eine Einladung als abgelehnt (nur invitee selbst)
 def decline_invite(
     invite_code: UUID,
     session_info: Tuple[str, User] = Depends(require_session),
@@ -467,3 +567,142 @@ def decline_invite(
     db.commit()
     db.refresh(invite)
     return _invite_to_summary(invite)
+
+
+@router.get("/{booking_id}", response_model=RoomBookingOut)
+def get_booking_detail(
+    booking_id: UUID,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    booking = (
+        db.query(RoomBooking)
+        .options(joinedload(RoomBooking.room), selectinload(RoomBooking.invites))
+        .filter(RoomBooking.booking_id == booking_id)
+        .first()
+    )
+    if not booking:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+    if not _can_view_booking(user, booking):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Du hast keinen Zugriff auf diese Buchung.")
+    participant_status = _participant_status_for_user(booking, user)
+    return _booking_to_response(booking, participant_status=participant_status)
+
+
+@router.patch("/{booking_id}", response_model=RoomBookingOut)
+def update_booking(
+    booking_id: UUID,
+    payload: RoomBookingUpdate,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    booking = (
+        db.query(RoomBooking)
+        .options(joinedload(RoomBooking.room), selectinload(RoomBooking.invites))
+        .filter(RoomBooking.booking_id == booking_id)
+        .first()
+    )
+    if not booking:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+    if not _can_edit_booking(user, booking):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung zum Bearbeiten.")
+
+    if booking.status in CANCELLED_BOOKING_STATES and not payload.cancel:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Diese Buchung ist bereits beendet.")
+
+    has_changes = False
+    room = booking.room
+
+    if payload.cancel:
+        _cancel_booking(booking)
+        has_changes = True
+    else:
+        new_start = booking.start_time
+        new_end = booking.end_time
+        if payload.start_time:
+            new_start = _to_local_timezone(payload.start_time)
+        if payload.end_time:
+            new_end = _to_local_timezone(payload.end_time)
+        if payload.start_time or payload.end_time:
+            if new_end <= new_start:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach der Startzeit liegen.")
+            now_local = datetime.now(LOCAL_TZ)
+            if new_start < now_local:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeiträume können nicht gebucht werden.")
+            _ensure_within_hours(db, room, new_start, new_end)
+            _cancel_conflicting_bookings_for_override(
+                db,
+                room,
+                new_start,
+                new_end,
+                user,
+                ignore_booking_id=booking.booking_id,
+            )
+            _ensure_no_overlap(db, room, new_start, new_end, ignore_booking_id=booking.booking_id)
+            booking.start_time = new_start
+            booking.end_time = new_end
+            has_changes = True
+
+        if payload.purpose is not None and payload.purpose.strip() and payload.purpose.strip() != booking.purpose:
+            booking.purpose = payload.purpose.strip()
+            has_changes = True
+
+        if payload.description is not None and payload.description != booking.description:
+            booking.description = payload.description
+            has_changes = True
+
+        if payload.group_type and payload.group_type != booking.group_type:
+            booking.group_type = payload.group_type
+            has_changes = True
+
+        if payload.max_participants is not None:
+            guest_slots = max(payload.max_participants, 0)
+            new_capacity = guest_slots + 1
+            if new_capacity < booking.confirmed_participants:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Die neue Teilnehmerzahl liegt unter der bereits bestätigten Teilnahme.",
+                )
+            _apply_role_limits(user, new_capacity, booking.start_time, booking.end_time, room)
+            booking.max_participants = new_capacity
+            has_changes = True
+
+    if not has_changes:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Änderungen übermittelt.")
+
+    booking.updated_at = datetime.now(tz=LOCAL_TZ)
+    db.commit()
+    db.refresh(booking)
+    participant_status = _participant_status_for_user(booking, user)
+    return _booking_to_response(booking, participant_status=participant_status)
+
+
+@router.post("/{booking_id}/leave")
+def leave_booking(
+    booking_id: UUID,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    normalized_email = _normalize_email(user.email)
+    booking = (
+        db.query(RoomBooking)
+        .options(selectinload(RoomBooking.invites))
+        .filter(RoomBooking.booking_id == booking_id)
+        .first()
+    )
+    if not booking:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+
+    invite = next((entry for entry in booking.invites if entry.invitee_email == normalized_email), None)
+    if not invite:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
+
+    if invite.status == BOOKING_INVITE_STATUSES["accepted"]:
+        booking.confirmed_participants = max(1, booking.confirmed_participants - 1)
+    invite.status = BOOKING_INVITE_STATUSES["cancelled"]
+    booking.updated_at = datetime.now(tz=LOCAL_TZ)
+    db.commit()
+    return {"success": True}
