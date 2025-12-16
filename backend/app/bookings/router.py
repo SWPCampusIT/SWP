@@ -129,6 +129,14 @@ def _ensure_no_overlap(db: Session, room: Room, start_time: datetime, end_time: 
 def _has_override_privileges(user: User) -> bool:
     return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
 
+# Stornieren von Buchungen und zugehörigen Einladungen
+def _cancel_booking(booking: RoomBooking, new_status: str | None = None) -> None:
+    target_status = new_status or BOOKING_STATUSES["cancelled"]
+    booking.status = target_status
+    booking.updated_at = datetime.now(tz=LOCAL_TZ)
+    for invite in booking.invites:
+        invite.status = BOOKING_INVITE_STATUSES["cancelled"]
+
 # FÜr User mit höheren Rechten um Buchungen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
 def _cancel_conflicting_bookings_for_override(
     db: Session,
@@ -174,8 +182,7 @@ def _cancel_conflicting_bookings_for_override(
 
     # Ansonsten wird der gebuchten Räume durch cancelled aktualisiert, damit der User mit höheren Rechten den Raum buchen kann
     for entry in cancellable:
-        entry.status = BOOKING_STATUSES["cancelled"]
-        entry.updated_at = datetime.now(tz=LOCAL_TZ)
+        _cancel_booking(entry)
 
     if cancellable:
         db.flush()

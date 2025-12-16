@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { cookies } from "next/headers"
 import Link from "next/link"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
@@ -45,6 +46,7 @@ type RoomDetail = {
     confirmed_participants: number
     purpose: string
     group_type: string
+    is_owner: boolean
   }[]
 }
 
@@ -52,9 +54,14 @@ const APP_BASE_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
 
-async function fetchRoom(code: string): Promise<RoomDetail | null> {
+async function fetchRoom(code: string, cookieHeader?: string): Promise<RoomDetail | null> {
+  const headers: HeadersInit = {}
+  if (cookieHeader) {
+    headers["cookie"] = cookieHeader
+  }
   const res = await fetch(`${APP_BASE_URL}/api/rooms/${encodeURIComponent(code)}`, {
     cache: "no-store",
+    headers,
   })
   if (!res.ok) {
     return null
@@ -66,15 +73,17 @@ type RoomPageParams = Promise<{ code: string }>
 
 export default async function RoomDetailPage({ params }: { params: RoomPageParams }) {
   const { code } = await params
-  const payload = await fetchRoom(code)
+  const cookieStore = await cookies()
+  const cookieHeader = cookieStore
+    .getAll()
+    .map((entry) => `${entry.name}=${entry.value}`)
+    .join("; ")
+  const payload = await fetchRoom(code, cookieHeader)
   if (!payload?.room) {
     notFound()
   }
   const room = payload.room
   const buildingHours = payload.building_hours
-  const availabilityDate = payload.availability_date ? new Date(payload.availability_date) : null
-  const availabilitySlots = payload.availability_today ?? []
-  const availabilityNote = payload.availability_note
   const bookableReason = payload.bookable_reason
   const upcomingBookings = payload.upcoming_bookings ?? []
   const today = new Date()
@@ -134,21 +143,29 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
       }
       const durationMinutes = Math.min(rawDuration, remainingMinutes)
       const topPx = normalizedStart * pxPerMinute
-      const heightPx = Math.min(durationMinutes * pxPerMinute, Math.max(calendarHeight - topPx, pxPerMinute * MIN_BLOCK_MINUTES))
+      const heightPx = Math.min(
+        durationMinutes * pxPerMinute,
+        Math.max(calendarHeight - topPx, pxPerMinute * MIN_BLOCK_MINUTES),
+      )
+      const blockColor = entry.is_owner
+        ? "border-green-300 bg-green-100 text-green-900"
+        : "border-blue-300 bg-blue-50/90 text-blue-900"
+      const timeColor = entry.is_owner ? "text-green-800" : "text-blue-800"
+      const participantsColor = entry.is_owner ? "text-green-700" : "text-blue-700"
       return (
         <div
           key={`${entry.start_time}-${entry.end_time}-${index}`}
-          className="absolute left-1 right-1 overflow-hidden rounded-md border border-blue-300 bg-blue-50/90 p-2 text-[10px] leading-tight shadow-sm space-y-0.5"
+          className={`absolute left-1 right-1 overflow-hidden rounded-md border p-1.5 text-[9px] leading-tight shadow-sm space-y-0.5 ${blockColor}`}
           style={{
             top: `${topPx}px`,
             height: `${heightPx}px`,
           }}
         >
-          <p className="font-semibold text-blue-900 truncate">{bookingTitle}</p>
-          <p className="text-blue-800">
+          <p className="font-semibold truncate text-[9px]">{bookingTitle}</p>
+          <p className={`${timeColor} text-[8px]`}>
             {formatTime(start)} – {formatTime(end)}
           </p>
-          <p className="text-blue-700">
+          <p className={`${participantsColor} text-[8px]`}>
             {entry.confirmed_participants}/{entry.max_participants} bestätigt
           </p>
         </div>
@@ -172,10 +189,6 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
   ) : (
     <Badge className="bg-red-100 text-red-700 hover:bg-red-100">{statusLabel}</Badge>
   )
-  const availabilityLabel = availabilityDate
-    ? new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "long" }).format(availabilityDate)
-    : "Heute"
-
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row justify-between items-start gap-4 mb-8">
@@ -230,7 +243,6 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
           <Tabs defaultValue="details">
             <TabsList>
               <TabsTrigger value="details">Details</TabsTrigger>
-              <TabsTrigger value="groups">Lerngruppen</TabsTrigger>
             </TabsList>
             <TabsContent value="details" className="space-y-6">
               <Card>
@@ -334,47 +346,6 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
               </Card>
             </TabsContent>
 
-            <TabsContent value="groups">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Aktive Lerngruppen</CardTitle>
-                  <CardDescription>Lerngruppen, die diesen Raum nutzen</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {[
-                      {
-                        title: "Elektrotechnik - Probeklausur",
-                        time: "Heute, 16:00 - 18:00 Uhr",
-                        participants: "3/8 Teilnehmer",
-                        description: "Wir bereiten uns auf die Elektrotechnik-Klausur vor und lösen gemeinsam Übungen.",
-                      },
-                      {
-                        title: "Mathematik Tutorium",
-                        time: "Morgen, 14:00 - 16:00 Uhr",
-                        participants: "5/10 Teilnehmer",
-                        description:
-                          "Wöchentliches Tutorium für Mathematik I. Wir besprechen die Übungsaufgaben der letzten Woche.",
-                      },
-                    ].map((group) => (
-                      <div key={group.title} className="p-4 border rounded-lg space-y-3">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <h3 className="font-semibold">{group.title}</h3>
-                            <p className="text-sm text-muted-foreground">{group.time}</p>
-                          </div>
-                          <Badge>{group.participants}</Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">{group.description}</p>
-                        <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
-                          Beitreten
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
           </Tabs>
         </div>
 
@@ -386,37 +357,6 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
             </CardHeader>
             <CardContent>
               <RoomBookingForm roomCode={room.code} capacity={room.capacity} buildingHours={buildingHours} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Verfügbarkeit heute</CardTitle>
-              <CardDescription>{availabilityLabel}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {availabilitySlots.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{availabilityNote ?? "Heute liegen keine Buchungen vor."}</p>
-              ) : (
-                <div className="space-y-3">
-                  {availabilitySlots.map((slot, index) => (
-                    <div
-                      key={`${slot.start_time}-${slot.end_time}-${index}`}
-                      className="flex items-center justify-between rounded-lg border p-3"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Clock className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">
-                          {slot.start_time} – {slot.end_time}
-                        </span>
-                      </div>
-                      <Badge variant="secondary" className="text-red-700 bg-red-100">
-                        Belegt
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
             </CardContent>
           </Card>
 

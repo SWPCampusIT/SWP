@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_session
-from backend.db.models import Room, BuildingHours, RoomBooking
+from backend.db.models import Room, BuildingHours, RoomBooking, User
 from backend.app.models import (
     RoomOut,
     RoomListResponse,
@@ -12,6 +12,7 @@ from backend.app.models import (
     BuildingHoursOut,
 )
 from backend.app.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
+from backend.app.auth.router import optional_session
 
 router = APIRouter()
 
@@ -48,7 +49,12 @@ def list_rooms( #Filter der Räume - Übergabe
 
 #Beim Klick auf Details wird der URL den Raum-Code übergeben, die API-Route übergibt dann den Code und hier wird dann die jeweilige Abfrage ausgeführt
 @router.get("/{code}", response_model=RoomDetailResponse)
-def get_room(code: str, db: Session = Depends(get_session)):
+def get_room(
+    code: str,
+    session_info: tuple[str, User] | None = Depends(optional_session),
+    db: Session = Depends(get_session),
+):
+    current_user = session_info[1] if session_info else None
     room = db.query(Room).filter(Room.code == code).first()
     if not room:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Raum wurde nicht gefunden.")
@@ -59,7 +65,9 @@ def get_room(code: str, db: Session = Depends(get_session)):
         .all()
     )
     availability = _build_today_availability(db, room)
-    upcoming_bookings = _build_upcoming_bookings(db, room)
+    upcoming_bookings = (
+        _build_upcoming_bookings(db, room, current_user=current_user) if current_user else []
+    )
     is_bookable = room.status not in UNBOOKABLE_ROOM_STATES
     bookable_reason = None
     if not is_bookable:
@@ -188,7 +196,12 @@ def _build_today_availability(db: Session, room: Room) -> dict:
     }
 
 
-def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[dict]:
+def _build_upcoming_bookings(
+    db: Session,
+    room: Room,
+    limit: int = 20,
+    current_user: User | None = None,
+) -> list[dict]:
     now_local = datetime.now(LOCAL_TZ)
     entries = (
         db.query(RoomBooking)
@@ -204,6 +217,7 @@ def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[d
         start = _convert_to_local(booking.start_time)
         end = _convert_to_local(booking.end_time)
         status_value = booking.status.value if hasattr(booking.status, "value") else str(booking.status)
+        is_owner = bool(current_user and booking.user_id == current_user.id)
         upcoming.append(
             {
                 "start_time": start.isoformat(),
@@ -213,6 +227,7 @@ def _build_upcoming_bookings(db: Session, room: Room, limit: int = 20) -> list[d
                 "confirmed_participants": booking.confirmed_participants,
                 "purpose": booking.purpose,
                 "group_type": booking.group_type,
+                "is_owner": is_owner,
             }
         )
     return upcoming

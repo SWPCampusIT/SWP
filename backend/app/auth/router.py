@@ -132,6 +132,15 @@ def require_session(
     return session_row.id, user
 
 
+def optional_session(
+    session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_session),
+) -> Tuple[str, User] | None:
+    if not session_id:
+        return None
+    return require_session(session_id=session_id, db=db)
+
+
 def get_default_role(email: str, db: Session, prof_entry: ProfessorValidation | None = None) -> Role:
     if email.endswith("@stud.hs-bochum.de"):
         return _get_or_create_role(db, "student", "Studierendenrechte")

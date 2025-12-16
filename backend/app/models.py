@@ -130,6 +130,7 @@ class RoomUpcomingBooking(BaseModel):
     confirmed_participants: int
     purpose: str
     group_type: str
+    is_owner: bool = False
 
 class RoomDetailResponse(BaseModel):
     room: RoomOut
