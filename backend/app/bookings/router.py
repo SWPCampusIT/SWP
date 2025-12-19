@@ -27,6 +27,8 @@ from backend.app.constants import (
     ROOM_STATUSES,
     STUDENT_MAX_DURATION_HOURS,
     UNBOOKABLE_ROOM_STATES,
+    MAX_INVITE_FACTOR,
+    STUDENT_MAX_ACTIVE_BOOKINGS,
 )
 
 router = APIRouter()
@@ -136,6 +138,54 @@ def _ensure_no_overlap(
             "Der Raum ist in diesem Zeitraum bereits belegt.",
         )
 
+# Zusätzlicher Check: Studierende dürfen nicht parallel zu bestehenden eigenen Buchungen buchen
+def _ensure_no_overlap_for_user_student(
+    db: Session,
+    user: User,
+    start_time: datetime,
+    end_time: datetime,
+    ignore_booking_id: UUID | None = None,
+) -> None:
+    if "student" not in _user_roles(user):
+        return
+    query = (
+        db.query(RoomBooking)
+        .filter(RoomBooking.user_id == user.id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.start_time < end_time)
+        .filter(RoomBooking.end_time > start_time)
+    )
+    if ignore_booking_id:
+        query = query.filter(RoomBooking.booking_id != ignore_booking_id)
+    if query.first():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Du hast in diesem Zeitraum bereits eine andere Buchung.",
+        )
+
+# Limit für aktive/kommende Buchungen bei Studierenden
+def _ensure_student_active_booking_limit(
+    db: Session,
+    user: User,
+    ignore_booking_id: UUID | None = None,
+) -> None:
+    if "student" not in _user_roles(user):
+        return
+    query = (
+        db.query(RoomBooking)
+        .filter(RoomBooking.user_id == user.id)
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.end_time > datetime.now(tz=LOCAL_TZ))
+    )
+    if ignore_booking_id:
+        query = query.filter(RoomBooking.booking_id != ignore_booking_id)
+    active_count = query.count()
+    if active_count >= STUDENT_MAX_ACTIVE_BOOKINGS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Studierende dürfen maximal {STUDENT_MAX_ACTIVE_BOOKINGS} aktive Buchungen haben.",
+        )
+
 # Ob User die Rechte hat bereits vorhande Buchungen zu "überschreiben/stornieren"
 def _has_override_privileges(user: User) -> bool:
     return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
@@ -148,7 +198,34 @@ def _cancel_booking(booking: RoomBooking, new_status: str | None = None) -> None
     for invite in booking.invites:
         invite.status = BOOKING_INVITE_STATUSES["cancelled"]
 
-
+# Prüfung ob Studenten auch nur registrierte Studenten eingeladen haben, Selbst-/Mehrfach-Einladungen blockieren
+def _validate_invites_for_user(invites_payload, acting_user: User, db: Session, owner_email: str) -> list[RoomBookingInvite]:
+    roles = _user_roles(acting_user)
+    normalized_invites: list[RoomBookingInvite] = []
+    seen_emails: set[str] = set()
+    for invite in invites_payload:
+        target_email = str(invite.email).strip().lower()
+        if target_email == owner_email:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Du kannst dich nicht selbst einladen.",
+            )
+        if target_email in seen_emails:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Mehrfache Einladung derselben Personen sind nicht Möglich.",
+            )
+        if "student" in roles:
+            invitee = db.query(User).filter(User.email == target_email).first()
+            if not invitee or "student" not in _user_roles(invitee):
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Studierende dürfen nur registrierte Studierende einladen.",
+                )
+        seen_emails.add(target_email)
+        normalized_invites.append(_normalize_invite_payload(invite))
+    return normalized_invites
+        
 def _can_edit_booking(user: User, booking: RoomBooking) -> bool:
     if booking.user_id == user.id:
         return True
@@ -165,7 +242,7 @@ def _can_view_booking(user: User, booking: RoomBooking) -> bool:
 def _normalize_email(value: str) -> str:
     return value.strip().lower()
 
-# FÜr User mit höheren Rechten um Buchungen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
+# FÜr User mit höheren Rechten um Buchu_cancel_bookingngen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
 def _cancel_conflicting_bookings_for_override(
     db: Session,
     room: Room,
@@ -380,6 +457,8 @@ def create_booking(
     _ensure_within_hours(db, room, start_local, end_local)
     _cancel_conflicting_bookings_for_override(db, room, start_local, end_local, user)
     _ensure_no_overlap(db, room, start_local, end_local)
+    _ensure_no_overlap_for_user_student(db, user, start_local, end_local)
+    _ensure_student_active_booking_limit(db, user)
     guest_count = max(payload.max_participants, 0)
     total_participants = guest_count + 1  # Buchender zaehlt auto. mit
     _apply_role_limits(user, total_participants, start_local, end_local, room)
@@ -399,16 +478,13 @@ def create_booking(
     )
     owner_email = user.email.strip().lower()
     if payload.invites:
-        normalized_invites = []
-        for invite in payload.invites:
-            target_email = str(invite.email).strip().lower()
-            if target_email == owner_email:
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Du kannst dich nicht selbst einladen.",
-                )
-            normalized_invites.append(_normalize_invite_payload(invite))
-        booking.invites = normalized_invites
+        max_invites_allowed = room.capacity * MAX_INVITE_FACTOR
+        if len(payload.invites) > max_invites_allowed:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Zu viele Einladungen. Maximal erlaubt: {max_invites_allowed} für diesen Raum.",
+            )
+        booking.invites = _validate_invites_for_user(payload.invites, user, db, owner_email)
 
     db.add(booking)
     db.flush()

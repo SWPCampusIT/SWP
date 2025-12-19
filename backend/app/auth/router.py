@@ -131,6 +131,8 @@ def require_session(
     db.commit()
     return session_row.id, user
 
+# Funktionalitäten die nicht zwingend eine Session benötigen.
+# Wird genutzt um z.B. den Wochenplaner und die Buchungen anzuzeigen, falls User eingeloggt => siehe rooms route: @router.get("/{code}"
 
 def optional_session(
     session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),

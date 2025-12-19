@@ -1,6 +1,14 @@
 
 # Anleitung STARTEN DES PROJEKTS ab 06.12.2025
 
+# Hinweis zum beenden des Projekts:
+- Das "normale" stopp-script, speichert den aktuellen Stand der DB und beendet die Fenster damit beim nächsten Starten die gespeicherte db_seed.sql wieder eingelesen werden kann
+
+- Das kill-dev script, beendet ohne speichern der DB = alle vorgenommenen Änderung in der DB werden nicht gespeichert => z.B. es wird ein neuer User angelegt und das Projekt über kill-dev script beendet. USER != gespeichert
+
+***Hinweis:***
+Achtet darauf das ihr euch abmeldet wenn ihr das Script beendet, da der User womit wir auf der db zugreifen keine Rechte hat, selber Sessions einzufügen, wodurch das Script abbricht. 
+
 ## Windows
 
 - PowerShell im Projektverzeichnis öffnen
