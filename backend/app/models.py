@@ -197,6 +197,7 @@ class RoomBookingOut(BaseModel):
     invites: List[BookingInviteOut]
     owner_id: int
     participant_status: str | None = None
+    skipped_invites: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 

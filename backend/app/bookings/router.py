@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.db.session import get_session
-from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User
+from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User, ProfessorValidation
 from backend.app.models import (
     BookingInviteDetailResponse,
     BookingInviteListResponse,
@@ -198,11 +198,21 @@ def _cancel_booking(booking: RoomBooking, new_status: str | None = None) -> None
     for invite in booking.invites:
         invite.status = BOOKING_INVITE_STATUSES["cancelled"]
 
-# Prüfung ob Studenten auch nur registrierte Studenten eingeladen haben, Selbst-/Mehrfach-Einladungen blockieren
-def _validate_invites_for_user(invites_payload, acting_user: User, db: Session, owner_email: str) -> list[RoomBookingInvite]:
+# Prüfung ob Studenten auch nur registrierte Studenten eingeladen haben, Selbst-/Mehrfach-Einladungen blockieren.
+# Für privilegierte Rollen werden Einladungen an nicht registrierte E-Mails übersprungen und separat zurückgegeben.
+def _validate_invites_for_user(
+    invites_payload,
+    acting_user: User,
+    db: Session,
+    owner_email: str,
+) -> tuple[list[RoomBookingInvite], list[str]]:
     roles = _user_roles(acting_user)
     normalized_invites: list[RoomBookingInvite] = []
+    skipped_emails: list[str] = []
     seen_emails: set[str] = set()
+
+    def _is_hs_domain(email: str) -> bool:
+        return email.endswith("@hs-bochum.de")
     for invite in invites_payload:
         target_email = str(invite.email).strip().lower()
         if target_email == owner_email:
@@ -213,18 +223,33 @@ def _validate_invites_for_user(invites_payload, acting_user: User, db: Session, 
         if target_email in seen_emails:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "Mehrfache Einladung derselben Personen sind nicht Möglich.",
+                "Mehrfache Einladung derselben Person ist nicht möglich.",
             )
         if "student" in roles:
             invitee = db.query(User).filter(User.email == target_email).first()
-            if not invitee or "student" not in _user_roles(invitee):
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Studierende dürfen nur registrierte Studierende einladen.",
-                )
-        seen_emails.add(target_email)
-        normalized_invites.append(_normalize_invite_payload(invite))
-    return normalized_invites
+            if invitee:
+                if "student" not in _user_roles(invitee):
+                    raise HTTPException(
+                        status.HTTP_400_BAD_REQUEST,
+                        "Studierende dürfen nur registrierte Studierende einladen.",
+                    )
+                seen_emails.add(target_email)
+                normalized_invites.append(_normalize_invite_payload(invite))
+            else:
+                if _is_hs_domain(target_email):
+                    raise HTTPException(
+                        status.HTTP_400_BAD_REQUEST,
+                        "Studierende dürfen keine Professoren/Hochschul-Accounts einladen.",
+                    )
+                skipped_emails.append(target_email)
+        else:
+            invitee = db.query(User).filter(User.email == target_email).first()
+            if not invitee:
+                skipped_emails.append(target_email)
+                continue
+            seen_emails.add(target_email)
+            normalized_invites.append(_normalize_invite_payload(invite))
+    return normalized_invites, skipped_emails
         
 def _can_edit_booking(user: User, booking: RoomBooking) -> bool:
     if booking.user_id == user.id:
@@ -352,7 +377,11 @@ def _normalize_invite_payload(invite_payload):
     return RoomBookingInvite(invitee_email=email, invitee_name=name)
 
 # Hilfsmethode zur Serialisierung eines Bookings
-def _booking_to_response(booking: RoomBooking, participant_status: str | None = None) -> RoomBookingOut:
+def _booking_to_response(
+    booking: RoomBooking,
+    participant_status: str | None = None,
+    skipped_invites: list[str] | None = None,
+) -> RoomBookingOut:
     room_payload = RoomOut.model_validate(booking.room, from_attributes=True)
     invite_payloads = [BookingInviteOut.model_validate(entry, from_attributes=True) for entry in booking.invites]
     return RoomBookingOut(
@@ -369,6 +398,7 @@ def _booking_to_response(booking: RoomBooking, participant_status: str | None = 
         invites=invite_payloads,
         owner_id=booking.user_id,
         participant_status=participant_status,
+        skipped_invites=skipped_invites or [],
     )
 
 
@@ -484,7 +514,10 @@ def create_booking(
                 status.HTTP_400_BAD_REQUEST,
                 f"Zu viele Einladungen. Maximal erlaubt: {max_invites_allowed} für diesen Raum.",
             )
-        booking.invites = _validate_invites_for_user(payload.invites, user, db, owner_email)
+        normalized_invites, skipped_invites = _validate_invites_for_user(payload.invites, user, db, owner_email)
+        booking.invites = normalized_invites
+    else:
+        skipped_invites = []
 
     db.add(booking)
     db.flush()
@@ -492,7 +525,7 @@ def create_booking(
     db.commit()
     db.refresh(booking)
 
-    return _booking_to_response(booking)
+    return _booking_to_response(booking, skipped_invites=skipped_invites)
 
 # Prüfung ob User Rollen mit erweiterte Einsichtsrechte hat (z.B. Student kann nur eigene Buchungen sehen, Admin und Facil. alle!)
 def _can_view_all(user: User) -> bool:
