@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -51,6 +51,10 @@ def list_rooms( #Filter der Räume - Übergabe
 @router.get("/{code}", response_model=RoomDetailResponse)
 def get_room(
     code: str,
+    start_date: str | None = Query(
+        default=None,
+        description="Optionaler Wochenstart (YYYY-MM-DD). Standard: aktueller Wochen-Montag.",
+    ),
     session_info: tuple[str, User] | None = Depends(optional_session),
     db: Session = Depends(get_session),
 ):
@@ -66,7 +70,7 @@ def get_room(
     )
     availability = _build_today_availability(db, room)
     upcoming_bookings = (
-        _build_upcoming_bookings(db, room, current_user=current_user) if current_user else []
+        _build_week_bookings(db, room, start_date, current_user=current_user) if current_user else []
     )
     is_bookable = room.status not in UNBOOKABLE_ROOM_STATES
     bookable_reason = None
@@ -196,20 +200,34 @@ def _build_today_availability(db: Session, room: Room) -> dict:
     }
 
 
-def _build_upcoming_bookings(
+def _build_week_bookings(
     db: Session,
     room: Room,
-    limit: int = 20,
+    start_date_str: str | None,
     current_user: User | None = None,
 ) -> list[dict]:
-    now_local = datetime.now(LOCAL_TZ)
+    if start_date_str:
+        try:
+            parsed_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültiges Datum für start_date. Erwartet: YYYY-MM-DD.")
+    else:
+        today_local = datetime.now(LOCAL_TZ).date()
+        parsed_date = today_local
+
+    weekday_idx = parsed_date.isoweekday()
+    week_monday = parsed_date - timedelta(days=weekday_idx - 1)
+
+    week_start = datetime.combine(week_monday, time.min, tzinfo=LOCAL_TZ)
+    week_end = week_start + timedelta(days=7)
+
     entries = (
         db.query(RoomBooking)
         .filter(RoomBooking.room_id == room.room_id)
         .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
-        .filter(RoomBooking.start_time >= now_local)
+        .filter(RoomBooking.start_time >= week_start)
+        .filter(RoomBooking.start_time < week_end)
         .order_by(RoomBooking.start_time.asc())
-        .limit(limit)
         .all()
     )
     upcoming = []

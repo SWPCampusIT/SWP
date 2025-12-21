@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Clock, MapPin, Monitor, Users, Wifi, Bookmark, Share2 } from "lucide-react"
 import RoomBookingForm from "@/components/room-booking-form"
+import WeekPicker from "@/components/week-picker"
 
 type RoomDetail = {
   room: {
@@ -54,12 +55,17 @@ const APP_BASE_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
 
-async function fetchRoom(code: string, cookieHeader?: string): Promise<RoomDetail | null> {
+async function fetchRoom(code: string, startDate?: string, cookieHeader?: string): Promise<RoomDetail | null> {
+  const searchParams = new URLSearchParams()
+  if (startDate) {
+    searchParams.set("start_date", startDate)
+  }
   const headers: HeadersInit = {}
   if (cookieHeader) {
     headers["cookie"] = cookieHeader
   }
-  const res = await fetch(`${APP_BASE_URL}/api/rooms/${encodeURIComponent(code)}`, {
+  const qs = searchParams.toString()
+  const res = await fetch(`${APP_BASE_URL}/api/rooms/${encodeURIComponent(code)}${qs ? `?${qs}` : ""}`, {
     cache: "no-store",
     headers,
   })
@@ -71,14 +77,21 @@ async function fetchRoom(code: string, cookieHeader?: string): Promise<RoomDetai
 
 type RoomPageParams = Promise<{ code: string }>
 
-export default async function RoomDetailPage({ params }: { params: RoomPageParams }) {
+export default async function RoomDetailPage({
+  params,
+  searchParams,
+}: {
+  params: RoomPageParams
+  searchParams?: { start_date?: string }
+}) {
   const { code } = await params
   const cookieStore = await cookies()
   const cookieHeader = cookieStore
     .getAll()
     .map((entry) => `${entry.name}=${entry.value}`)
     .join("; ")
-  const payload = await fetchRoom(code, cookieHeader)
+  const weekStartParam = searchParams?.start_date
+  const payload = await fetchRoom(code, weekStartParam, cookieHeader)
   if (!payload?.room) {
     notFound()
   }
@@ -88,6 +101,41 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
   const upcomingBookings = payload.upcoming_bookings ?? []
   const today = new Date()
   today.setHours(0, 0, 0, 0)
+  const parseWeekStart = (value?: string) => {
+    if (!value) return null
+    const parts = value.split("-").map(Number)
+    if (parts.length !== 3 || parts.some((p) => Number.isNaN(p))) return null
+    const parsed = new Date(parts[0], parts[1] - 1, parts[2])
+    parsed.setHours(0, 0, 0, 0)
+    if (Number.isNaN(parsed.getTime())) return null
+    return parsed
+  }
+  const startFromParam = parseWeekStart(weekStartParam)
+  const toMonday = (date: Date) => {
+    const res = new Date(date)
+    const weekday = res.getDay() === 0 ? 7 : res.getDay()
+    res.setHours(0, 0, 0, 0)
+    res.setDate(res.getDate() - (weekday - 1))
+    return res
+  }
+  const currentMonday = (() => {
+    const d = new Date()
+    const day = d.getDay() === 0 ? 7 : d.getDay()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - (day - 1))
+    return d
+  })()
+  const weekStart = (startFromParam ? toMonday(startFromParam) : null) ?? currentMonday
+  const prevWeekStart = new Date(weekStart)
+  prevWeekStart.setDate(prevWeekStart.getDate() - 7)
+  const nextWeekStart = new Date(weekStart)
+  nextWeekStart.setDate(nextWeekStart.getDate() + 7)
+  const formatISODate = (d: Date) => {
+    const year = d.getFullYear()
+    const month = String(d.getMonth() + 1).padStart(2, "0")
+    const day = String(d.getDate()).padStart(2, "0")
+    return `${year}-${month}-${day}`
+  }
   const localDateKey = (date: Date) => {
     const year = date.getFullYear()
     const month = String(date.getMonth() + 1).padStart(2, "0")
@@ -95,7 +143,7 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
     return `${year}-${month}-${day}`
   }
   const plannerDays = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(today)
+    const day = new Date(weekStart)
     day.setDate(day.getDate() + index)
     const isoDate = localDateKey(day)
     const label = new Intl.DateTimeFormat("de-DE", {
@@ -288,10 +336,49 @@ export default async function RoomDetailPage({ params }: { params: RoomPageParam
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card id="planner" className="scroll-mt-24">
                 <CardHeader>
-                  <CardTitle>Wochenplaner</CardTitle>
-                  <CardDescription></CardDescription>
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <CardTitle>Wochenplaner</CardTitle>
+                        <WeekPicker
+                          roomCode={room.code}
+                          initialStartDateISO={formatISODate(weekStart)}
+                          hash="#planner"
+                        />
+                      </div>
+                      <CardDescription>
+                        {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                          weekStart,
+                        )}{" "}
+                        –{" "}
+                        {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                          new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000),
+                        )}
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-sm">
+                      <Link
+                        href={`/rooms/${room.code}?start_date=${formatISODate(prevWeekStart)}#planner`}
+                        className="text-blue-600 hover:underline"
+                      >
+                        ← Vorige Woche
+                      </Link>
+                      <Link
+                        href={`/rooms/${room.code}?start_date=${formatISODate(nextWeekStart)}#planner`}
+                        className="text-blue-600 hover:underline"
+                      >
+                        Nächste Woche →
+                      </Link>
+                      <Link
+                        href={`/rooms/${room.code}#planner`}
+                        className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700 hover:bg-blue-100"
+                      >
+                        Aktuelle Woche
+                      </Link>
+                    </div>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
