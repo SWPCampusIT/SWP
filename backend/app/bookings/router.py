@@ -3,6 +3,7 @@ from typing import Tuple, List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.db.session import get_session
@@ -12,6 +13,7 @@ from backend.app.models import (
     BookingInviteListResponse,
     BookingInviteOut,
     BookingInviteSummaryOut,
+    UserSuggestion,
     RoomBookingCreate,
     RoomBookingListResponse,
     RoomBookingOut,
@@ -28,6 +30,7 @@ from backend.app.constants import (
     STUDENT_MAX_DURATION_HOURS,
     UNBOOKABLE_ROOM_STATES,
     MAX_INVITE_FACTOR,
+    STUDENT_MAX_ACTIVE_BOOKINGS,
     STUDENT_MAX_ACTIVE_BOOKINGS,
 )
 
@@ -267,6 +270,33 @@ def _can_view_booking(user: User, booking: RoomBooking) -> bool:
 def _normalize_email(value: str) -> str:
     return value.strip().lower()
 
+@router.get("/users/search", response_model=list[UserSuggestion])
+def search_users(
+    q: str = Query(..., min_length=2, max_length=100),
+    limit: int = Query(5, ge=1, le=20),
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    pattern = f"%{q.lower()}%"
+    rows = (
+        db.query(User)
+        .filter(
+            or_(
+                func.lower(User.email).like(pattern),
+                func.lower(User.first_name).like(pattern),
+                func.lower(User.last_name).like(pattern),
+            )
+        )
+        .order_by(User.email.asc())
+        .limit(limit)
+        .all()
+    )
+    results: list[UserSuggestion] = []
+    for entry in rows:
+        full_name = " ".join(filter(None, [entry.first_name, entry.last_name])) or None
+        results.append(UserSuggestion(email=entry.email, name=full_name))
+    return results
+
 # FÜr User mit höheren Rechten um Buchu_cancel_bookingngen zu "überbuchen" und die von niedrig priorisierten Usern zu canceln
 def _cancel_conflicting_bookings_for_override(
     db: Session,
@@ -489,6 +519,12 @@ def create_booking(
     _ensure_no_overlap(db, room, start_local, end_local)
     _ensure_no_overlap_for_user_student(db, user, start_local, end_local)
     _ensure_student_active_booking_limit(db, user)
+    roles = _user_roles(user)
+    if "student" in roles and payload.group_type == "course":
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Studierende dürfen keine Kursveranstaltungen buchen.",
+        )
     guest_count = max(payload.max_participants, 0)
     total_participants = guest_count + 1  # Buchender zaehlt auto. mit
     _apply_role_limits(user, total_participants, start_local, end_local, room)

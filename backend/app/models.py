@@ -248,3 +248,8 @@ class BookingInviteListResponse(BaseModel):
 
 class BookingInviteDetailResponse(BaseModel):
     invite: BookingInviteSummaryOut
+
+
+class UserSuggestion(BaseModel):
+    email: EmailStr
+    name: str | None = None

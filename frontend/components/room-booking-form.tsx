@@ -55,14 +55,12 @@ function defaultHoursFor(weekday: number) {
 type InviteDraft = {
   id: string
   email: string
-  fullName?: string
 }
 
 type InviteLink = {
   inviteId: number
   inviteCode: string
   email: string
-  fullName?: string | null
 }
 
 function normalizeErrorMessage(input: unknown): string | null {
@@ -122,15 +120,32 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [maxParticipants, setMaxParticipants] = useState("")
   const [invites, setInvites] = useState<InviteDraft[]>([])
   const [inviteEmail, setInviteEmail] = useState("")
-  const [inviteName, setInviteName] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [recentInvites, setRecentInvites] = useState<InviteLink[]>([])
   const [copyingInviteId, setCopyingInviteId] = useState<number | null>(null)
   const [appOrigin, setAppOrigin] = useState("")
+  const [suggestions, setSuggestions] = useState<InviteLink[]>([])
+  const [userRoles, setUserRoles] = useState<string[]>([])
   const { toast } = useToast()
 
   useEffect(() => {
     setAppOrigin(window.location.origin)
+  }, [])
+
+  useEffect(() => {
+    const loadMe = async () => {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" })
+        if (!res.ok) return
+        const data = await res.json().catch(() => null)
+        if (data?.roles) {
+          setUserRoles(data.roles.map((r: string) => r.toLowerCase()))
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadMe()
   }, [])
 
   useEffect(() => {
@@ -183,8 +198,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
     }
   }, [participantOptions, maxParticipants])
 
-  const addInvite = () => {
-    if (!inviteEmail) {
+  const addInvite = (emailValue?: string) => {
+    const rawEmail = emailValue ?? inviteEmail
+    if (!rawEmail) {
       toast({
         title: "E-Mail erforderlich",
         description: "Bitte gib eine E-Mail-Adresse für den Teilnehmer an.",
@@ -192,7 +208,16 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       })
       return
     }
-    const normalized = inviteEmail.trim().toLowerCase()
+    const normalized = rawEmail.trim().toLowerCase()
+    const allowedDomains = ["@stud.hs-bochum.de", "@hs-bochum.de"]
+    if (!allowedDomains.some((domain) => normalized.endsWith(domain))) {
+      toast({
+        title: "Domain nicht erlaubt",
+        description: "Erlaubt sind nur E-Mails mit @stud.hs-bochum.de oder @hs-bochum.de.",
+        variant: "destructive",
+      })
+      return
+    }
     if (invites.some((entry) => entry.email === normalized)) {
       toast({
         title: "Bereits hinzugefügt",
@@ -209,12 +234,46 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       {
         id: newId,
         email: normalized,
-        fullName: inviteName.trim() || undefined,
       },
     ])
     setInviteEmail("")
-    setInviteName("")
+    setSuggestions([])
   }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const term = inviteEmail.trim()
+    if (term.length < 2) {
+      setSuggestions([])
+      return
+    }
+    const timeout = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/users/search?q=${encodeURIComponent(term)}&limit=10`, {
+          cache: "no-store",
+          signal: controller.signal,
+        })
+        const data = await res.json().catch(() => [])
+        if (Array.isArray(data)) {
+          setSuggestions(
+            data.map((entry: { email: string; name?: string | null }, index: number) => ({
+              inviteId: index,
+              inviteCode: "",
+              email: entry.email,
+            })),
+          )
+        } else {
+          setSuggestions([])
+        }
+      } catch {
+        setSuggestions([])
+      }
+    }, 300)
+    return () => {
+      clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [inviteEmail])
 
   const removeInvite = (id: string) => {
     setInvites((prev) => prev.filter((entry) => entry.id !== id))
@@ -277,7 +336,6 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       max_participants: participants,
       invites: invites.map((invite) => ({
         email: invite.email,
-        full_name: invite.fullName,
       })),
     }
     setSubmitting(true)
@@ -308,7 +366,6 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
             inviteId: invite.invite_id,
             inviteCode: invite.invite_code,
             email: invite.invitee_email,
-            fullName: invite.invitee_name,
           })),
         )
       } else {
@@ -316,7 +373,6 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       }
       setInvites([])
       setInviteEmail("")
-      setInviteName("")
       setPurpose("")
       setDescription("")
       setGroupType("")
@@ -418,7 +474,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
           <SelectContent>
             <SelectItem value="private">Private Gruppe</SelectItem>
             <SelectItem value="public">Öffentliche Lerngruppe</SelectItem>
-            <SelectItem value="course">Kursveranstaltung</SelectItem>
+            {!userRoles.includes("student") && <SelectItem value="course">Kursveranstaltung</SelectItem>}
           </SelectContent>
         </Select>
       </div>
@@ -448,25 +504,34 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
             value={inviteEmail}
             onChange={(event) => setInviteEmail(event.target.value)}
           />
-          <div className="flex gap-2">
-            <Input
-              placeholder="Name (optional)"
-              value={inviteName}
-              onChange={(event) => setInviteName(event.target.value)}
-            />
-            <Button type="button" variant="outline" onClick={addInvite}>
-              Hinzufügen
-            </Button>
-          </div>
+          <Button type="button" variant="outline" onClick={() => addInvite()}>
+            Hinzufügen
+          </Button>
         </div>
+        {inviteEmail && suggestions.length > 0 && (
+          <div className="rounded-md border bg-background p-2 text-sm">
+            <p className="text-muted-foreground text-xs mb-1">Vorschläge</p>
+            <div className="space-y-1">
+              {suggestions.map((entry) => (
+                <button
+                  key={entry.email}
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-muted"
+                  onClick={() => {
+                    addInvite(entry.email)
+                  }}
+                >
+                  {entry.email}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {invites.length > 0 && (
           <div className="space-y-2 rounded-md border p-3 text-sm">
             {invites.map((invite) => (
               <div key={invite.id} className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">{invite.email}</p>
-                  {invite.fullName && <p className="text-muted-foreground">{invite.fullName}</p>}
-                </div>
+                <p className="font-medium">{invite.email}</p>
                 <Button type="button" variant="ghost" size="sm" onClick={() => removeInvite(invite.id)}>
                   Entfernen
                 </Button>
@@ -493,7 +558,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
                 <div key={invite.inviteId} className="rounded-md border p-3">
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
-                      <p className="font-medium">{invite.fullName || invite.email}</p>
+                      <p className="font-medium">{invite.email}</p>
                       <p className="break-all text-sm text-muted-foreground">{link}</p>
                     </div>
                     <Button
