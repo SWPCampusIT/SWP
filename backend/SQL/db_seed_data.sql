@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Hsxu4zzlBNtxpT0AWdKFoTRdvBdCSdpPKveiN3WxDT4XPliV81JaVzGZHbt8Iz6
+\restrict yiZDkY46hMP9toJjusyB2hrGk3BrTl6r3etCeNK7BjMbxJBRhZ8Rn7MaQhexcEQ
 
 -- Dumped from database version 15.15 (Debian 15.15-1.pgdg13+1)
 -- Dumped by pg_dump version 15.15 (Debian 15.15-1.pgdg13+1)
@@ -422,7 +422,6 @@ INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, i
 -- Data for Name: sessions; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('dpX9qWprIfeuRw4eRpkL7PgDkt-jeSEWpHszoG2jMwVgKTyMBDri-i6_iYVEn5DGr4n4_wVXWaI17XN9cb418w', 2, '2025-12-21 13:30:35.301081+00', '2025-12-21 14:00:35.598756+00', '2025-12-21 13:57:47.936907+00');
 
 
 --
@@ -489,5 +488,5 @@ SELECT pg_catalog.setval('public.users_id_seq', 7, true);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Hsxu4zzlBNtxpT0AWdKFoTRdvBdCSdpPKveiN3WxDT4XPliV81JaVzGZHbt8Iz6
+\unrestrict yiZDkY46hMP9toJjusyB2hrGk3BrTl6r3etCeNK7BjMbxJBRhZ8Rn7MaQhexcEQ
 

@@ -93,6 +93,34 @@ export default function WeekPicker({ roomCode, initialStartDateISO, hash }: Prop
     }
   }, [weeks, selectedValue, roomCode, hash, router, initialized])
 
+  useEffect(() => {
+    // Wenn der aktuelle Wert nicht in der neuen Monats-/Jahres-Auswahl liegt,
+    // wähle die erste Woche, deren Start im ausgewählten Monat liegt.
+    const hasCurrent = weeks.some((w) => w.value === selectedValue)
+    if (hasCurrent) return
+
+    const inMonth = weeks.find(
+      (w) => w.start.getMonth() === month && w.start.getFullYear() === year,
+    )
+    const fallback = inMonth?.value || weeks[0]?.value
+    if (fallback && fallback !== selectedValue) {
+      setSelectedValue(fallback)
+      if (initialized) {
+        const suffix = hash ? `${hash}` : ""
+        router.push(`/rooms/${encodeURIComponent(roomCode)}?start_date=${fallback}${suffix}`)
+      }
+    }
+  }, [weeks, month, year, selectedValue, initialized, hash, roomCode, router])
+
+  useEffect(() => {
+    const nextInitial = new Date(initialStartDateISO)
+    nextInitial.setHours(0, 0, 0, 0)
+    const nextIso = toIsoDateLocal(nextInitial)
+    setYear(nextInitial.getFullYear())
+    setMonth(nextInitial.getMonth())
+    setSelectedValue(nextIso)
+  }, [initialStartDateISO])
+
   const handleChange = (value: string) => {
     if (!value) return
     setSelectedValue(value)

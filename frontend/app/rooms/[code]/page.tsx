@@ -75,14 +75,15 @@ async function fetchRoom(code: string, startDate?: string, cookieHeader?: string
   return res.json()
 }
 
-type RoomPageParams = Promise<{ code: string }>
+type RoomPageParams = { code: string }
+type RoomSearchParams = { start_date?: string }
 
 export default async function RoomDetailPage({
   params,
   searchParams,
 }: {
-  params: RoomPageParams
-  searchParams?: { start_date?: string }
+  params: RoomPageParams | Promise<RoomPageParams>
+  searchParams?: RoomSearchParams | Promise<RoomSearchParams>
 }) {
   const { code } = await params
   const cookieStore = await cookies()
@@ -90,7 +91,8 @@ export default async function RoomDetailPage({
     .getAll()
     .map((entry) => `${entry.name}=${entry.value}`)
     .join("; ")
-  const weekStartParam = searchParams?.start_date
+  const resolvedSearchParams = await searchParams
+  const weekStartParam = resolvedSearchParams?.start_date
   const payload = await fetchRoom(code, weekStartParam, cookieHeader)
   if (!payload?.room) {
     notFound()
