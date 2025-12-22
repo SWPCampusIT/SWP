@@ -79,7 +79,13 @@ function formatISODate(d: Date) {
   return `${year}-${month}-${day}`
 }
 
-export default async function PlannerPage({ searchParams }: { searchParams?: { start_date?: string } }) {
+type PlannerSearchParams = { start_date?: string }
+
+export default async function PlannerPage({
+  searchParams,
+}: {
+  searchParams?: PlannerSearchParams | Promise<PlannerSearchParams>
+}) {
   const cookieStore = await cookies()
   const cookieHeader = cookieStore
     .getAll()
@@ -98,7 +104,8 @@ export default async function PlannerPage({ searchParams }: { searchParams?: { s
     )
   }
 
-  const weekStartParam = parseStartDate(searchParams?.start_date)
+  const resolvedSearchParams = await searchParams
+  const weekStartParam = parseStartDate(resolvedSearchParams?.start_date)
   const currentMonday = toMonday(new Date())
   const weekStart = weekStartParam ? toMonday(weekStartParam) : currentMonday
   const weekEnd = new Date(weekStart)

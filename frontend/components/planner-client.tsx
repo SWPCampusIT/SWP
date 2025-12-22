@@ -58,12 +58,21 @@ export default function PlannerClient({
   const [busy, setBusy] = useState(false)
   const [showInvites, setShowInvites] = useState(false)
   const [days, setDays] = useState<PlannerDay[]>(plannerDays)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [confirmBulkOpen, setConfirmBulkOpen] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
     // Beim Öffnen/Schließen Dialog den Invite-Toggle zurücksetzen
     setShowInvites(false)
   }, [selected])
+
+  useEffect(() => {
+    if (selectionMode && selectedIds.size === 0) {
+      setSelectionMode(false)
+    }
+  }, [selectionMode, selectedIds])
 
   const DAY_START_HOUR = 6
   const DAY_END_HOUR = 21
@@ -77,6 +86,47 @@ export default function PlannerClient({
   const MIN_BLOCK_MINUTES = 30
 
   const formatTime = (date: Date) => new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(date)
+
+  const selectDay = (isoDate: string) => {
+    setSelectionMode(true)
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      const target = days.find((d) => d.date === isoDate)
+      if (target) {
+        const allSelected = target.entries.every((entry) => next.has(entry.booking_id))
+        if (allSelected) {
+          target.entries.forEach((entry) => next.delete(entry.booking_id))
+        } else {
+          target.entries.forEach((entry) => next.add(entry.booking_id))
+        }
+      }
+      return next
+    })
+  }
+
+  const selectWeek = () => {
+    const allIds = days.flatMap((d) => d.entries.map((e) => e.booking_id))
+    const alreadyAllSelected = allIds.every((id) => selectedIds.has(id))
+    if (alreadyAllSelected) {
+      setSelectedIds(new Set())
+      setSelectionMode(false)
+    } else {
+      setSelectionMode(true)
+      setSelectedIds(new Set(allIds))
+    }
+  }
+
+  const toggleSelection = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
 
   const renderDayEntries = (dayEntries: PlannerEntry[]) => {
     if (!dayEntries.length) return null
@@ -99,6 +149,8 @@ export default function PlannerClient({
       }
       return { entry, col, startMs, endMs }
     })
+    const selectionActive = selectionMode
+
     return positioned.map(({ entry, col, startMs, endMs }, idx) => {
       const start = new Date(entry.start_time)
       const end = new Date(entry.end_time)
@@ -129,11 +181,23 @@ export default function PlannerClient({
         overlapping.length > 0 ? Math.max(...overlapping.map((p) => p.col)) + 1 : 1
       const widthPercent = 100 / Math.max(clusterCols, 1)
       const leftPercent = (col / Math.max(clusterCols, 1)) * 100
+      const isSelected = selectedIds.has(entry.booking_id)
+      const selectedClasses = `${blockColors} ring-2 ring-blue-500`
+      const baseClasses = `${blockColors} ${hoverClass}`
+
       return (
         <div
           key={`${entry.start_time}-${entry.end_time}-${idx}`}
-          onClick={() => setSelected(entry)}
-          className={`absolute left-1 right-1 flex h-full flex-col items-start justify-start gap-0.5 overflow-hidden rounded-md border p-1.5 text-left text-[9px] leading-tight shadow-sm cursor-pointer ${blockColors} ${hoverClass}`}
+          onClick={() => {
+            if (selectionActive) {
+              toggleSelection(entry.booking_id)
+            } else {
+              setSelected(entry)
+            }
+          }}
+          className={`absolute left-1 right-1 flex h-full flex-col items-start justify-start gap-0.5 overflow-hidden rounded-md border p-1.5 text-left text-[9px] leading-tight shadow-sm cursor-pointer ${
+            isSelected ? selectedClasses : baseClasses
+          }`}
           style={{
             top: `${topPx}px`,
             height: `${heightPx}px`,
@@ -192,6 +256,11 @@ export default function PlannerClient({
         })),
       )
       setSelected(null)
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        next.delete(selected.booking_id)
+        return next
+      })
     } catch (error) {
       const message = error instanceof Error ? error.message : "Stornierung fehlgeschlagen."
       toast({ title: "Fehler", description: message, variant: "destructive" })
@@ -200,11 +269,58 @@ export default function PlannerClient({
     }
   }
 
+  const handleBulkCancel = async () => {
+    if (!selectedIds.size) return
+    setConfirmBulkOpen(true)
+  }
+
+  const performBulkCancel = async (ids: string[]) => {
+    if (!ids.length) {
+      setConfirmBulkOpen(false)
+      return
+    }
+    setBusy(true)
+    const failed: string[] = []
+    for (const id of ids) {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cancel: true }),
+        })
+        if (!res.ok) {
+          failed.push(id)
+          continue
+        }
+        setDays((prev) =>
+          prev.map((day) => ({
+            ...day,
+            entries: day.entries.filter((entry) => entry.booking_id !== id),
+          })),
+        )
+      } catch (err) {
+        failed.push(id)
+      }
+    }
+    if (failed.length) {
+      toast({
+        title: "Teilweise fehlgeschlagen",
+        description: `${failed.length} Buchung(en) konnten nicht storniert werden.`,
+        variant: "destructive",
+      })
+    } else {
+      toast({ title: "Storniert", description: "Ausgewählte Buchungen wurden storniert." })
+    }
+    setSelectedIds(new Set())
+    setConfirmBulkOpen(false)
+    setBusy(false)
+  }
+
   return (
     <>
       <Card className="scroll-mt-24" id="planner">
         <CardHeader>
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[1fr_auto_auto] lg:items-center">
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <CardTitle>Wochenplaner</CardTitle>
@@ -219,7 +335,7 @@ export default function PlannerClient({
                 {weekLabelStart} – {weekLabelEnd}
               </CardDescription>
             </div>
-            <div className="flex flex-wrap gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 justify-end text-sm">
               <Link href={`/planner?start_date=${prevWeekIso}#planner`} className="text-blue-600 hover:underline">
                 ← Vorige Woche
               </Link>
@@ -235,6 +351,16 @@ export default function PlannerClient({
                 </Link>
               </div>
             </div>
+            <div className="flex flex-wrap items-center gap-2 justify-center text-sm">
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={!selectedIds.size || busy || !selectionMode}
+                onClick={handleBulkCancel}
+              >
+                Ausgewählte stornieren
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -242,13 +368,28 @@ export default function PlannerClient({
             <div className="overflow-x-auto">
               <div className="min-w-[1100px]">
                 <div className="grid grid-cols-[90px_repeat(7,minmax(0,1fr))] rounded-t-lg border border-b-0 bg-muted/40 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <div className="px-2 py-3 text-center">Zeit</div>
+                  <div className="px-2 py-3 text-center flex flex-col items-center gap-1">
+                    <span>Zeit</span>
+                    <button
+                      type="button"
+                      className="text-[10px] text-blue-700 underline"
+                      onClick={selectWeek}
+                    >
+                      Woche auswählen
+                    </button>
+                  </div>
                   {days.map((day) => (
                     <div key={`${day.date}-header`} className="px-2 py-3 text-center text-foreground">
                       <div className="text-xs font-semibold">{day.label}</div>
-                      <div className="text-[10px] font-normal text-muted-foreground">
-                        {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
-                      </div>
+                      {day.entries.length > 0 && (
+                        <button
+                          type="button"
+                          className="mt-1 text-[10px] text-blue-700 underline"
+                          onClick={() => selectDay(day.date)}
+                        >
+                          Tag auswählen
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -391,6 +532,30 @@ export default function PlannerClient({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmBulkOpen} onOpenChange={(open) => setConfirmBulkOpen(open)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mehrere Buchungen stornieren</DialogTitle>
+            <DialogDescription>
+              Möchtest du wirklich {selectedIds.size} Buchung(en) stornieren? Diese Aktion kann nicht rückgängig gemacht
+              werden.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmBulkOpen(false)} disabled={busy}>
+              Abbrechen
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => performBulkCancel(Array.from(selectedIds))}
+              disabled={busy}
+            >
+              Stornieren
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </>

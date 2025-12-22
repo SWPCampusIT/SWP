@@ -140,6 +140,12 @@ def optional_session(
 ) -> Tuple[str, User] | None:
     if not session_id:
         return None
+    session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
+    if not session_row:
+        return None
+    # Wenn abgelaufen: keine Fehlermeldung, kein Delete, nur als nicht angemeldet behandeln.
+    if session_row.expires_at <= datetime.now(timezone.utc):
+        return None
     return require_session(session_id=session_id, db=db)
 
 
