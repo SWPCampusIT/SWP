@@ -126,7 +126,8 @@ def require_session(
             "Dein Konto wurde deaktiviert. Bitte kontaktiere die Verwaltung.",
         )
 
-    #Neuen Zeitstempel setzen
+    # Neuen Zeitstempel setzen und TTL neu starten (gleitender Timeout)
+    session_row.expires_at = now + timedelta(seconds=SESSION_TTL_SECONDS)
     session_row.last_seen = now
     db.commit()
     return session_row.id, user
