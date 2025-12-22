@@ -7,6 +7,7 @@ type Props = {
   roomCode: string
   initialStartDateISO: string
   hash?: string
+  targetPath?: string
 }
 
 type WeekOption = {
@@ -66,7 +67,7 @@ function buildWeeks(year: number, monthIndex: number): WeekOption[] {
   return weeks
 }
 
-export default function WeekPicker({ roomCode, initialStartDateISO, hash }: Props) {
+export default function WeekPicker({ roomCode, initialStartDateISO, hash, targetPath }: Props) {
   const router = useRouter()
   const initial = new Date(initialStartDateISO)
   initial.setHours(0, 0, 0, 0)
@@ -85,7 +86,8 @@ export default function WeekPicker({ roomCode, initialStartDateISO, hash }: Prop
       setSelectedValue(fallback)
       if (initialized) {
         const suffix = hash ? `${hash}` : ""
-        router.push(`/rooms/${encodeURIComponent(roomCode)}?start_date=${fallback}${suffix}`)
+        const base = targetPath ?? `/rooms/${encodeURIComponent(roomCode)}`
+        router.push(`${base}?start_date=${fallback}${suffix}`)
       }
     }
     if (!initialized) {
@@ -125,7 +127,8 @@ export default function WeekPicker({ roomCode, initialStartDateISO, hash }: Prop
     if (!value) return
     setSelectedValue(value)
     const suffix = hash ? `${hash}` : ""
-    router.push(`/rooms/${encodeURIComponent(roomCode)}?start_date=${value}${suffix}`)
+    const base = targetPath ?? `/rooms/${encodeURIComponent(roomCode)}`
+    router.push(`${base}?start_date=${value}${suffix}`)
   }
 
   const yearOptions = useMemo(() => {

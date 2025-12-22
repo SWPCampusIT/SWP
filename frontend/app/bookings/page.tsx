@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/use-toast"
+import { useSearchParams } from "next/navigation"
 
 type RoomInfo = {
   code: string
@@ -90,6 +91,7 @@ export default function BookingsPage() {
   const [cancelLoading, setCancelLoading] = useState<string | null>(null)
   const [leaveLoading, setLeaveLoading] = useState<string | null>(null)
   const { toast } = useToast()
+  const searchParams = useSearchParams()
 
   useEffect(() => {
     let cancelled = false
@@ -140,6 +142,16 @@ export default function BookingsPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    const openId = searchParams?.get("open")
+    if (!openId || !bookings.length) return
+    const target = bookings.find((b) => b.booking_id === openId)
+    if (target) {
+      setDetailBooking(target)
+      setDetailOpen(true)
+    }
+  }, [searchParams, bookings])
 
   const now = Date.now()
   const upcomingBookings = useMemo(() => {
@@ -450,7 +462,7 @@ export default function BookingsPage() {
       ) : error ? (
         <Card>
           <CardContent className="py-8">
-            <p className="text-center text-sm text-destructive">{error}</p>
+            <p className="text-center font-semibold text-red-600">{error}</p>
           </CardContent>
         </Card>
       ) : (

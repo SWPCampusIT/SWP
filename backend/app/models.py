@@ -131,6 +131,8 @@ class RoomUpcomingBooking(BaseModel):
     purpose: str
     group_type: str
     is_owner: bool = False
+    is_private: bool = False
+    can_view_private_details: bool = False
 
 class RoomDetailResponse(BaseModel):
     room: RoomOut

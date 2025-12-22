@@ -48,6 +48,8 @@ type RoomDetail = {
     purpose: string
     group_type: string
     is_owner: boolean
+    is_private?: boolean
+    can_view_private_details?: boolean
   }[]
 }
 
@@ -173,8 +175,13 @@ export default async function RoomDetailPage({
   const MIN_BLOCK_MINUTES = 30
 
   const formatTime = (date: Date) => new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(date)
-  const getBookingTitle = (entry: RoomDetail["upcoming_bookings"][number]) =>
-    entry.group_type === "private" ? "Private Gruppe" : entry.purpose ?? "Reservierung"
+  const getBookingTitle = (entry: RoomDetail["upcoming_bookings"][number]) => {
+    if (entry.group_type === "private") {
+      const canSee = entry.can_view_private_details || entry.is_owner
+      return canSee ? entry.purpose ?? "Private Gruppe" : "Private Gruppe"
+    }
+    return entry.purpose ?? "Reservierung"
+  }
 
   const renderDayEntries = (dayEntries: typeof plannerDays[number]["entries"]) => {
     if (!dayEntries.length) {
@@ -202,6 +209,7 @@ export default async function RoomDetailPage({
         : "border-blue-300 bg-blue-50/90 text-blue-900"
       const timeColor = entry.is_owner ? "text-green-800" : "text-blue-800"
       const participantsColor = entry.is_owner ? "text-green-700" : "text-blue-700"
+      const isPrivate = entry.is_private
       return (
         <div
           key={`${entry.start_time}-${entry.end_time}-${index}`}
@@ -211,7 +219,14 @@ export default async function RoomDetailPage({
             height: `${heightPx}px`,
           }}
         >
-          <p className="font-semibold truncate text-[9px]">{bookingTitle}</p>
+          <div className="flex items-center gap-1">
+            <p className="font-semibold truncate text-[9px]">{bookingTitle}</p>
+            {isPrivate && (
+              <span className="rounded bg-neutral-200 px-1 text-[8px] font-semibold uppercase text-neutral-800">
+                Privat
+              </span>
+            )}
+          </div>
           <p className={`${timeColor} text-[8px]`}>
             {formatTime(start)} – {formatTime(end)}
           </p>

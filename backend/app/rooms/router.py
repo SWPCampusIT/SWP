@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta, date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from backend.db.session import get_session
 from backend.db.models import Room, BuildingHours, RoomBooking, User
@@ -15,6 +15,16 @@ from backend.app.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE
 from backend.app.auth.router import optional_session
 
 router = APIRouter()
+
+
+def _user_roles(user_obj: User | None) -> set[str]:
+    roles: set[str] = set()
+    if not user_obj:
+        return roles
+    for role in user_obj.roles:
+        if role and role.name:
+            roles.add(role.name.strip().lower())
+    return roles
 
 
 @router.get("/", response_model=RoomListResponse)
@@ -223,6 +233,7 @@ def _build_week_bookings(
 
     entries = (
         db.query(RoomBooking)
+        .options(joinedload(RoomBooking.user).joinedload(User.roles))
         .filter(RoomBooking.room_id == room.room_id)
         .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
         .filter(RoomBooking.start_time >= week_start)
@@ -230,12 +241,20 @@ def _build_week_bookings(
         .order_by(RoomBooking.start_time.asc())
         .all()
     )
+
+    viewer_roles = _user_roles(current_user)
+    viewer_is_privileged = bool({"admin"} & viewer_roles)
     upcoming = []
     for booking in entries:
         start = _convert_to_local(booking.start_time)
         end = _convert_to_local(booking.end_time)
         status_value = booking.status.value if hasattr(booking.status, "value") else str(booking.status)
         is_owner = bool(current_user and booking.user_id == current_user.id)
+        is_private = booking.group_type == "private"
+        can_view_private = is_owner or viewer_is_privileged
+        purpose_value = booking.purpose
+        if is_private and not can_view_private:
+            purpose_value = "Private Gruppe"
         upcoming.append(
             {
                 "start_time": start.isoformat(),
@@ -243,9 +262,11 @@ def _build_week_bookings(
                 "status": status_value,
                 "max_participants": booking.max_participants,
                 "confirmed_participants": booking.confirmed_participants,
-                "purpose": booking.purpose,
+                "purpose": purpose_value,
                 "group_type": booking.group_type,
                 "is_owner": is_owner,
+                "is_private": is_private,
+                "can_view_private_details": can_view_private,
             }
         )
     return upcoming
