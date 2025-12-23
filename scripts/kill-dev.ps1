@@ -15,6 +15,7 @@ $ScriptRoot = Split-Path -Parent $PSCommandPath
 $RepoRoot = Split-Path -Parent $ScriptRoot
 $TerminalPidFile = Join-Path $RepoRoot '.dev_terminals'
 $DbContainerName = if ($env:DB_CONTAINER_NAME) { $env:DB_CONTAINER_NAME } else { 'swp-local-postgres' }
+$DbViewerContainer = if ($env:DB_VIEWER_CONTAINER) { $env:DB_VIEWER_CONTAINER } else { 'swp-local-pgweb' }
 
 function Write-Info { param([string]$Message) Write-Host "[Info] $Message" }
 function Write-Warn { param([string]$Message) Write-Host "[Warnung] $Message" -ForegroundColor Yellow }
@@ -54,6 +55,14 @@ function Remove-Container {
         docker rm -f $DbContainerName | Out-Null
     } else {
         Write-Info "Container $DbContainerName existiert nicht."
+    }
+
+    $viewerExists = docker ps -a --format '{{.Names}}' | Where-Object { $_ -eq $DbViewerContainer }
+    if ($viewerExists) {
+        Write-Info "Entferne DB-Viewer $DbViewerContainer (docker rm -f)..."
+        docker rm -f $DbViewerContainer | Out-Null
+    } else {
+        Write-Info "DB-Viewer-Container $DbViewerContainer existiert nicht."
     }
 }
 

@@ -29,6 +29,10 @@ $TerminalProcesses = @()
 $SkipInstall = $false
 $DbContainerName = if ($env:DB_CONTAINER_NAME) { $env:DB_CONTAINER_NAME } else { 'swp-local-postgres' }
 $LocalDatabaseUrl = if ($env:LOCAL_DATABASE_URL) { $env:LOCAL_DATABASE_URL } else { 'postgresql://swp_app_rw:coszof-nepre8-fAbqy@localhost:5433/mydb' }
+$DbViewerEnabled = if ($env:DB_VIEWER_ENABLED) { $env:DB_VIEWER_ENABLED } else { 'true' }
+$DbViewerPort = if ($env:DB_VIEWER_PORT) { [int]$env:DB_VIEWER_PORT } else { 8081 }
+$DbViewerContainer = if ($env:DB_VIEWER_CONTAINER) { $env:DB_VIEWER_CONTAINER } else { 'swp-local-pgweb' }
+$DbViewerImage = if ($env:DB_VIEWER_IMAGE) { $env:DB_VIEWER_IMAGE } else { 'sosedoff/pgweb:latest' }
 
 function Show-Usage {
 @"
@@ -151,6 +155,45 @@ function Force-LocalDatabaseUrl {
     }
 }
 
+function Test-Truthy {
+    param([string]$Value)
+    switch ($Value.ToLowerInvariant()) {
+        'true' { return $true }
+        '1' { return $true }
+        'yes' { return $true }
+        'on' { return $true }
+        default { return $false }
+    }
+}
+
+function Start-DbViewer {
+    if (-not (Test-Truthy -Value $DbViewerEnabled)) {
+        Write-Info "DB-Viewer deaktiviert (DB_VIEWER_ENABLED=$DbViewerEnabled)."
+        return
+    }
+
+    Ensure-Command -CommandName 'docker' -Message 'Docker wurde nicht gefunden. Bitte installieren und starten.'
+
+    $normalized = $LocalDatabaseUrl.Replace('postgresql://','postgres://')
+    $normalized = ($normalized -split '\?')[0]
+    $normalized = $normalized.Replace('localhost','host.docker.internal')
+    $normalized = "$normalized?sslmode=disable"
+
+    $existing = docker ps --format '{{.Names}}' 2>$null | Where-Object { $_ -eq $DbViewerContainer }
+    if ($existing) {
+        Write-Info "DB-Viewer ($DbViewerContainer) läuft bereits: http://localhost:$DbViewerPort"
+        return
+    }
+
+    Write-Info "Starte DB-Viewer ($DbViewerContainer) auf http://localhost:$DbViewerPort ..."
+    docker run -d --rm `
+        --name $DbViewerContainer `
+        --add-host=host.docker.internal:host-gateway `
+        -p "$DbViewerPort`:8081" `
+        -e "DATABASE_URL=$normalized" `
+        $DbViewerImage *> $null
+}
+
 Ensure-PathExists -Path $BackendPath -Description 'Backend-Verzeichnis'
 Ensure-PathExists -Path $FrontendPath -Description 'Frontend-Verzeichnis'
 Ensure-Command -CommandName 'npm' -Message 'npm wurde nicht gefunden. Bitte Node.js inkl. npm installieren.'
@@ -162,6 +205,7 @@ Start-LocalDatabase
 
 Load-DotEnv (Join-Path $BackendPath '.env')
 Force-LocalDatabaseUrl
+Start-DbViewer
 
 if (-not (Test-Path $PythonExe)) {
     Write-Info "Virtuelle Umgebung (.venv) nicht gefunden - versuche Python 3.13.7 zu verwenden..."

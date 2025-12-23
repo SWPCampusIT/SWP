@@ -22,6 +22,10 @@ SKIP_INSTALL=false
 DB_SCRIPT_NAME="setup-local-db.sh"
 DB_CONTAINER_NAME="${DB_CONTAINER_NAME:-swp-local-postgres}"
 LOCAL_DATABASE_URL="${LOCAL_DATABASE_URL:-postgresql://swp_app_rw:coszof-nepre8-fAbqy@localhost:5433/mydb}"
+DB_VIEWER_ENABLED="${DB_VIEWER_ENABLED:-true}"
+DB_VIEWER_PORT="${DB_VIEWER_PORT:-8081}"
+DB_VIEWER_CONTAINER="${DB_VIEWER_CONTAINER:-swp-local-pgweb}"
+DB_VIEWER_IMAGE="${DB_VIEWER_IMAGE:-sosedoff/pgweb:latest}"
 TERMINAL_PIDS=()
 
 usage() {
@@ -159,6 +163,30 @@ force_local_database_url() {
         export DATABASE_URL="$LOCAL_DATABASE_URL"
     fi
 }
+
+start_db_viewer() {
+    case "${DB_VIEWER_ENABLED,,}" in
+        true|1|yes|on) ;;
+        *) info "DB-Viewer deaktiviert (DB_VIEWER_ENABLED=$DB_VIEWER_ENABLED)."; return ;;
+    esac
+
+    ensure_command docker "Docker wurde nicht gefunden. Bitte installieren und im PATH bereitstellen."
+    local normalized_url="${LOCAL_DATABASE_URL/postgresql:\/\//postgres:\/\/}"
+    normalized_url="${normalized_url%%\?*}"
+    normalized_url="${normalized_url}?sslmode=disable"
+
+    if docker ps --format '{{.Names}}' | grep -Fx "$DB_VIEWER_CONTAINER" >/dev/null 2>&1; then
+        info "DB-Viewer ($DB_VIEWER_CONTAINER) läuft bereits: http://localhost:${DB_VIEWER_PORT}"
+        return
+    fi
+
+    info "Starte DB-Viewer ($DB_VIEWER_CONTAINER) auf http://localhost:${DB_VIEWER_PORT} ..."
+    docker run -d --rm \
+        --name "$DB_VIEWER_CONTAINER" \
+        --network host \
+        -e "DATABASE_URL=$normalized_url" \
+        "$DB_VIEWER_IMAGE" >/dev/null 2>&1 || warn "DB-Viewer konnte nicht gestartet werden."
+}
 ensure_path_exists "$BACKEND_PATH" "Backend-Verzeichnis"
 ensure_path_exists "$FRONTEND_PATH" "Frontend-Verzeichnis"
 ensure_command npm "npm wurde nicht gefunden. Bitte Node.js inkl. npm installieren."
@@ -167,6 +195,7 @@ start_local_database
 
 load_dotenv "$BACKEND_PATH/.env"
 force_local_database_url
+start_db_viewer
 
 if [[ ! -x "$PYTHON_EXE" ]]; then
     info "Virtuelle Umgebung (.venv) nicht gefunden - versuche Python 3.13.7 zu verwenden..."

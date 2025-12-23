@@ -14,6 +14,7 @@ SCRIPT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_ROOT/.." && pwd)"
 TERMINAL_PID_FILE="$REPO_ROOT/.dev_terminals"
 DB_CONTAINER_NAME="${DB_CONTAINER_NAME:-swp-local-postgres}"
+DB_VIEWER_CONTAINER="${DB_VIEWER_CONTAINER:-swp-local-pgweb}"
 
 log()  { printf '%s\n' "$*"; }
 info() { log "[Info] $*"; }
@@ -62,6 +63,13 @@ remove_container() {
         docker rm -f "$DB_CONTAINER_NAME" >/dev/null 2>&1 || warn "Konnte Container $DB_CONTAINER_NAME nicht entfernen."
     else
         info "Container $DB_CONTAINER_NAME existiert nicht."
+    fi
+
+    if docker ps -a --format '{{.Names}}' | grep -Fx "$DB_VIEWER_CONTAINER" >/dev/null 2>&1; then
+        info "Entferne DB-Viewer $DB_VIEWER_CONTAINER (docker rm -f)..."
+        docker rm -f "$DB_VIEWER_CONTAINER" >/dev/null 2>&1 || warn "Konnte DB-Viewer $DB_VIEWER_CONTAINER nicht entfernen."
+    else
+        info "DB-Viewer-Container $DB_VIEWER_CONTAINER existiert nicht."
     fi
 }
 

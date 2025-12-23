@@ -25,6 +25,7 @@ DB_CONTAINER_NAME="${DB_CONTAINER_NAME:-swp-local-postgres}"
 DB_NAME="${DB_NAME:-mydb}"
 POSTGRES_SUPERUSER="${POSTGRES_SUPERUSER:-postgres}"
 POSTGRES_SUPERPASS="${POSTGRES_SUPERPASS:-postgres}"
+DB_VIEWER_CONTAINER="${DB_VIEWER_CONTAINER:-swp-local-pgweb}"
 
 log()  { printf '%s\n' "$*"; }
 info() { log "[Info] $*"; }
@@ -96,6 +97,10 @@ kill_process "npm run dev"
 
 dump_seed_data
 stop_container
+if docker ps --format '{{.Names}}' | grep -Fx "$DB_VIEWER_CONTAINER" >/dev/null 2>&1; then
+    info "Stoppe DB-Viewer $DB_VIEWER_CONTAINER..."
+    docker stop "$DB_VIEWER_CONTAINER" >/dev/null 2>&1 || warn "Konnte DB-Viewer $DB_VIEWER_CONTAINER nicht stoppen."
+fi
 stop_terminals
 
 info "Entwicklungsdienste wurden gestoppt."

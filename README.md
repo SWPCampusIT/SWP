@@ -27,6 +27,7 @@ Achtet darauf das ihr euch abmeldet wenn ihr das Script beendet, da der User wom
   5. Username: `postgres`
   6. Passwort: `postgres` (oder eigene Werte, falls du die Umgebungsvariablen geändert hast)
 - Nach jedem `stop-dev` findest du den aktuellen Seed-Dump unter `backend/SQL/db_seed_data.sql`
+- **Browser-DB-View**: Beim Start wird automatisch ein leichtgewichtiger Viewer (pgweb) auf `http://localhost:8081` gestartet, der direkt die lokale DB anzeigt. Deaktivieren per `DB_VIEWER_ENABLED=false` (optional Ports/Name via `DB_VIEWER_PORT`, `DB_VIEWER_CONTAINER`, `DB_VIEWER_IMAGE`).
 
 ## Linux (native)
 
@@ -139,4 +140,3 @@ Script zum starten gibt hierzu automatisch Hinweise wenn im Backend oder Fronted
 ### Hinweis:
 .tsx = TypeScript mit React-Komponenten(JSX + Typen?)
 .ts = reine TypeScript-Datei (nur Logik)
-
