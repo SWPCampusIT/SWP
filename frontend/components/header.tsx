@@ -25,6 +25,9 @@ type InviteSummary = {
   purpose: string
   description: string | null
   status: string
+  recurrence_id?: string | null
+  recurrence_end?: string | null
+  recurring_note?: string | null
 }
 
 export default function Header() {
@@ -355,6 +358,13 @@ export default function Header() {
                             {formatInviteRange(invite.start_time, invite.end_time)}
                           </p>
                           <p className="text-sm text-muted-foreground">{invite.purpose}</p>
+                          {invite.recurring_note ? (
+                            <p className="text-xs text-blue-700 font-semibold">{invite.recurring_note}</p>
+                          ) : invite.recurrence_end ? (
+                            <p className="text-xs text-blue-700">
+                              Serienbuchung bis {new Date(invite.recurrence_end).toLocaleDateString("de-DE")}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex flex-col gap-2 md:flex-row">
                           <Button
@@ -362,14 +372,14 @@ export default function Header() {
                             disabled={inviteActionCode === invite.invite_code}
                             onClick={() => handleInviteDecision(invite.invite_code, "accept")}
                           >
-                            {inviteActionCode === invite.invite_code ? "Aktualisiere..." : "Annehmen"}
+                            {inviteActionCode === invite.invite_code ? "Aktualisiere..." : invite.recurrence_id ? "Serie annehmen" : "Annehmen"}
                           </Button>
                           <Button
                             variant="outline"
                             disabled={inviteActionCode === invite.invite_code}
                             onClick={() => handleInviteDecision(invite.invite_code, "decline")}
                           >
-                            Ablehnen
+                            {invite.recurrence_id ? "Serie ablehnen" : "Ablehnen"}
                           </Button>
                         </div>
                       </div>

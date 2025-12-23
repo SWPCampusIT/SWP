@@ -156,6 +156,9 @@ class BookingInviteOut(BaseModel):
     invitee_email: EmailStr
     invitee_name: str | None
     status: str
+    recurrence_id: UUID | None = None
+    recurrence_end: datetime | None = None
+    recurring_note: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -169,6 +172,8 @@ class RoomBookingCreate(BaseModel):
     group_type: Literal["private", "public", "course"]
     max_participants: int
     invites: List[BookingInviteIn] = Field(default_factory=list)
+    recurring: bool = False
+    recurrence_end: datetime | None = None
 
     @field_validator("purpose")
     @classmethod
@@ -182,6 +187,14 @@ class RoomBookingCreate(BaseModel):
     def validate_participants(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("Teilnehmerzahl muss positiv sein.")
+        return value
+    
+    @field_validator("recurrence_end")
+    @classmethod
+    def validate_recurrence_end(cls, value: datetime | None, info):
+        recurring = info.data.get("recurring", False)
+        if recurring and value is None:
+            raise ValueError("recurrence_end ist erforderlich für Wiederholungen.")
         return value
 
 
@@ -198,8 +211,11 @@ class RoomBookingOut(BaseModel):
     status: str
     invites: List[BookingInviteOut]
     owner_id: int
+    owner_name: str | None = None
     participant_status: str | None = None
     skipped_invites: list[str] = Field(default_factory=list)
+    recurrence_id: UUID | None = None
+    recurrence_end: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -212,6 +228,7 @@ class RoomBookingUpdate(BaseModel):
     group_type: Literal["private", "public", "course"] | None = None
     max_participants: int | None = None
     cancel: bool = False
+    cancel_series: bool = False
 
     @field_validator("max_participants")
     @classmethod
@@ -242,6 +259,9 @@ class BookingInviteSummaryOut(BaseModel):
     description: str | None
     max_participants: int
     confirmed_participants: int
+    recurrence_id: UUID | None = None
+    recurrence_end: datetime | None = None
+    recurring_note: str | None = None
 
 
 class BookingInviteListResponse(BaseModel):
@@ -250,6 +270,22 @@ class BookingInviteListResponse(BaseModel):
 
 class BookingInviteDetailResponse(BaseModel):
     invite: BookingInviteSummaryOut
+
+
+class RecurringBookingFailure(BaseModel):
+    start_time: datetime
+    end_time: datetime
+    reason: str
+
+
+class RecurringBookingResult(BaseModel):
+    bookings: List[RoomBookingOut]
+    failures: List[RecurringBookingFailure]
+
+
+class BookingCreateResponse(BaseModel):
+    booking: RoomBookingOut | None = None
+    recurring_result: RecurringBookingResult | None = None
 
 
 class UserSuggestion(BaseModel):

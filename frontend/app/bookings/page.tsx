@@ -28,6 +28,9 @@ type BookingInvite = {
   invitee_email: string
   invitee_name: string | null
   status: string
+  recurrence_id?: string | null
+  recurrence_end?: string | null
+  recurring_note?: string | null
 }
 
 type BookingItem = {
@@ -43,7 +46,10 @@ type BookingItem = {
   status: string
   invites: BookingInvite[]
   owner_id: number
+  owner_name?: string | null
   participant_status?: string | null
+  recurrence_id?: string | null
+  recurrence_end?: string | null
 }
 
 type MeInfo = {
@@ -73,8 +79,7 @@ const BOOKING_STATUS_LABELS: Record<string, { label: string; color: string }> = 
 const INVITE_STATUS_LABELS: Record<string, { label: string; color: string }> = {
   pending: { label: "Ausstehend", color: "bg-blue-50 text-blue-700" },
   accepted: { label: "Bestätigt", color: "bg-green-50 text-green-700" },
-  declined: { label: "Abgelehnt", color: "bg-red-50 text-red-700" },
-  cancelled: { label: "Storniert", color: "bg-red-50 text-red-700" },
+  cancelled: { label: "Abgelehnt", color: "bg-red-50 text-red-700" },
 }
 
 export default function BookingsPage() {
@@ -90,6 +95,9 @@ export default function BookingsPage() {
   const [savingEdit, setSavingEdit] = useState(false)
   const [cancelLoading, setCancelLoading] = useState<string | null>(null)
   const [leaveLoading, setLeaveLoading] = useState<string | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState<null | { type: "single" | "series"; booking: BookingItem }>(null)
+  const [leaveSeriesLoading, setLeaveSeriesLoading] = useState<string | null>(null)
+  const [confirmLeave, setConfirmLeave] = useState<null | { booking: BookingItem; series: boolean }>(null)
   const { toast } = useToast()
   const searchParams = useSearchParams()
 
@@ -122,7 +130,13 @@ export default function BookingsPage() {
           throw new Error(body?.detail || "Buchungen konnten nicht geladen werden.")
         }
         const data = await bookingsRes.json()
-        setBookings(data?.bookings ?? [])
+        const filtered = (data?.bookings ?? []).filter((b: BookingItem) => {
+          const isOwner = b.owner_id === mePayload.id
+          if (isOwner) return true
+          if (!b.participant_status) return false
+          return ["accepted", "pending"].includes(b.participant_status)
+        })
+        setBookings(filtered)
         setError(null)
       } catch (err) {
         if (!cancelled) {
@@ -172,7 +186,16 @@ export default function BookingsPage() {
   }, [bookings, me, now])
 
   const pastBookings = useMemo(() => {
-    return bookings.filter((booking) => new Date(booking.end_time).getTime() < now)
+    return bookings.filter((booking) => {
+      const endMs = new Date(booking.end_time).getTime()
+      if (endMs >= now) return false
+      const isOwner = me ? booking.owner_id === me.id : false
+      if (isOwner) return true
+      if (booking.participant_status) {
+        return ["accepted", "pending"].includes(booking.participant_status)
+      }
+      return false
+    })
   }, [bookings, now])
 
   const isPrivileged = (roles: string[] | undefined) =>
@@ -298,21 +321,37 @@ export default function BookingsPage() {
     }
   }
 
-  const handleCancelBooking = async (booking: BookingItem) => {
+  const handleCancelBooking = async (booking: BookingItem, cancelSeries = false) => {
+    if (!confirmCancel) {
+      setConfirmCancel({ type: cancelSeries ? "series" : "single", booking })
+      return
+    }
+    setConfirmCancel(null)
     setCancelLoading(booking.booking_id)
     try {
       const response = await fetch(`/api/bookings/${booking.booking_id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cancel: true }),
+        body: JSON.stringify({ cancel: true, cancel_series: cancelSeries }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
         throw new Error(body?.detail || "Die Buchung konnte nicht storniert werden.")
       }
-      markBooking(body)
-      toast({ title: "Buchung storniert" })
+      const recurrenceId = booking.recurrence_id || body?.recurrence_id || null
+      if (cancelSeries && recurrenceId) {
+        setBookings((prev) => prev.filter((b) => b.recurrence_id !== recurrenceId))
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("planner:series-removed", { detail: { recurrenceId } }),
+          )
+        }
+        toast({ title: "Serie storniert" })
+      } else {
+        markBooking(body)
+        toast({ title: "Buchung storniert" })
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Die Buchung konnte nicht storniert werden."
       toast({ title: "Fehler", description: message, variant: "destructive" })
@@ -322,6 +361,11 @@ export default function BookingsPage() {
   }
 
   const handleLeaveBooking = async (booking: BookingItem) => {
+    if (!confirmLeave) {
+      setConfirmLeave({ booking, series: false })
+      return
+    }
+    setConfirmLeave(null)
     setLeaveLoading(booking.booking_id)
     try {
       const response = await fetch(`/api/bookings/${booking.booking_id}/leave`, {
@@ -333,6 +377,13 @@ export default function BookingsPage() {
         throw new Error(body?.detail || "Die Einladung konnte nicht storniert werden.")
       }
       removeBooking(booking.booking_id)
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("planner:booking-removed", {
+            detail: { bookingId: booking.booking_id, recurrenceId: booking.recurrence_id || null },
+          }),
+        )
+      }
       toast({ title: "Teilnahme beendet", description: "Du nimmst nicht mehr an dieser Buchung teil." })
     } catch (err) {
       const message = err instanceof Error ? err.message : "Die Einladung konnte nicht storniert werden."
@@ -340,6 +391,45 @@ export default function BookingsPage() {
     } finally {
       setLeaveLoading(null)
     }
+  }
+
+  const handleLeaveSeries = async (booking: BookingItem) => {
+    if (!confirmLeave) {
+      setConfirmLeave({ booking, series: true })
+      return
+    }
+    setConfirmLeave(null)
+    if (!booking.recurrence_id) return
+    const related = bookings.filter(
+      (b) => b.recurrence_id === booking.recurrence_id && b.participant_status,
+    )
+    if (!related.length) return
+    setLeaveSeriesLoading(booking.recurrence_id)
+    const failed: string[] = []
+    for (const entry of related) {
+      try {
+        const res = await fetch(`/api/bookings/${entry.booking_id}/leave`, { method: "POST", credentials: "include" })
+        if (!res.ok) failed.push(entry.booking_id)
+      } catch (err) {
+        failed.push(entry.booking_id)
+      }
+    }
+    if (failed.length === related.length) {
+      toast({ title: "Fehler", description: "Serie konnte nicht verlassen werden.", variant: "destructive" })
+    } else {
+      toast({ title: "Serie verlassen", description: "Alle zugehörigen Termine wurden verlassen." })
+      setBookings((prev) => prev.filter((b) => b.recurrence_id !== booking.recurrence_id || !b.participant_status))
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("planner:series-removed", {
+            detail: { recurrenceId: booking.recurrence_id },
+          }),
+        )
+      }
+      setDetailOpen(false)
+      setDetailBooking(null)
+    }
+    setLeaveSeriesLoading(null)
   }
 
   const closeDetail = () => {
@@ -363,6 +453,187 @@ export default function BookingsPage() {
       color: "bg-gray-100 text-gray-700",
     }
     return <Badge className={meta.color}>{meta.label}</Badge>
+  }
+
+  type BookingGroup = {
+    id: string
+    isSeries: boolean
+    bookings: BookingItem[]
+  }
+
+  const groupBookings = (items: BookingItem[]): BookingGroup[] => {
+    const map = new Map<string, BookingGroup>()
+    for (const entry of items) {
+      const key = entry.recurrence_id || entry.booking_id
+      if (!map.has(key)) {
+        map.set(key, { id: key, isSeries: Boolean(entry.recurrence_id), bookings: [] })
+      }
+      map.get(key)!.bookings.push(entry)
+    }
+    return Array.from(map.values()).map((group) => ({
+      ...group,
+      bookings: group.bookings.sort(
+        (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime(),
+      ),
+    }))
+  }
+
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
+
+  const renderGroupCard = (group: BookingGroup, isPast = false) => {
+    const primary = group.bookings[0]
+    if (!group.isSeries) {
+      return renderBookingCard(primary, isPast)
+    }
+    const isOwner = me ? primary.owner_id === me.id : false
+    const canEdit = canEditBooking(primary)
+    const canCancel = canCancelBooking(primary)
+    const maxGuestsDisplay = Math.max(primary.max_participants - 1, 0)
+    const isExpanded = expandedGroups.has(group.id)
+    return (
+      <Card key={group.id}>
+        <CardContent className="p-0">
+          <div className="flex flex-col md:flex-row">
+            <div className="p-6 md:w-1/4 flex flex-col justify-center items-center bg-blue-50 text-blue-800 md:rounded-l-lg">
+              <div className="text-xl font-bold">{formatDate(primary.start_time)}</div>
+              <div>{formatTimeRange(primary.start_time, primary.end_time)}</div>
+            </div>
+            <div className="p-6 md:w-3/4 space-y-4">
+              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <h3 className="text-xl font-bold">{primary.purpose}</h3>
+                  <Link href={`/rooms/${encodeURIComponent(primary.room.code)}`} className="text-blue-600 hover:underline">
+                    Raum {primary.room.code}
+                  </Link>
+                  <div className="text-sm text-muted-foreground">
+                    Serie mit {group.bookings.length} Terminen · Ende{" "}
+                    {group.bookings[group.bookings.length - 1]
+                      ? formatDate(group.bookings[group.bookings.length - 1].end_time)
+                      : "–"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline">Serie</Badge>
+                  {renderStatusBadge(primary)}
+                  <Badge variant="outline">{`${primary.confirmed_participants}/${primary.max_participants} bestätigt`}</Badge>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex items-center text-sm text-muted-foreground gap-2">
+                  <Users className="h-4 w-4" />
+                  <span>Kapazität: {maxGuestsDisplay} weitere Person{maxGuestsDisplay === 1 ? "" : "en"}</span>
+                </div>
+                <div className="flex items-center text-sm text-muted-foreground gap-2">
+                  <MapPin className="h-4 w-4" />
+                  <span>
+                    Gebäude {primary.room.building_code}, {primary.room.floor}. Etage
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => openDetails(primary)}>
+                  Details
+                </Button>
+                {isOwner && (
+                  <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled>
+                    Teilnehmer einladen
+                  </Button>
+                )}
+                {canEdit && !isPast && (
+                  <Button size="sm" variant="outline" onClick={() => openDetails(primary, true)}>
+                    Bearbeiten
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                  onClick={() =>
+                    setExpandedGroups((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(group.id)) next.delete(group.id)
+                      else next.add(group.id)
+                      return next
+                    })
+                  }
+                >
+                  {isExpanded ? "Serie einklappen" : "Serie anzeigen"}
+                </Button>
+                {canCancel && !isPast && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => handleCancelBooking(primary, true)}
+                    disabled={cancelLoading === primary.booking_id}
+                  >
+                    {cancelLoading === primary.booking_id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Serie stornieren"}
+                  </Button>
+                )}
+                {!isOwner && primary.recurrence_id && primary.participant_status && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => handleLeaveSeries(primary)}
+                    disabled={leaveSeriesLoading === primary.recurrence_id}
+                  >
+                    {leaveSeriesLoading === primary.recurrence_id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Serie stornieren"
+                    )}
+                  </Button>
+                )}
+              </div>
+              {isExpanded && (
+                <div className="rounded-md border p-3 space-y-2 bg-muted/30">
+                  {group.bookings.map((bk) => (
+                    <div key={bk.booking_id} className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 text-sm">
+                      <div className="flex flex-col">
+                        <span className="font-semibold">{formatDate(bk.start_time)}</span>
+                        <span className="text-muted-foreground">{formatTimeRange(bk.start_time, bk.end_time)}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {renderStatusBadge(bk)}
+                        <Button size="sm" variant="ghost" onClick={() => openDetails(bk)}>
+                          Details
+                        </Button>
+                        {!isPast && (
+                          <>
+                            {canCancelBooking(bk) ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => handleCancelBooking(bk)}
+                                disabled={cancelLoading === bk.booking_id}
+                              >
+                                {cancelLoading === bk.booking_id ? <Loader2 className="h-4 w-4 animate-spin" /> : "stornieren"}
+                              </Button>
+                            ) : bk.participant_status ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => handleLeaveBooking(bk)}
+                                disabled={leaveLoading === bk.booking_id}
+                              >
+                                {leaveLoading === bk.booking_id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  "Einladung stornieren"
+                                )}
+                              </Button>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
   }
 
   const renderBookingCard = (booking: BookingItem, isPast = false) => {
@@ -390,6 +661,7 @@ export default function BookingsPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {renderStatusBadge(booking)}
+                  {booking.recurrence_id ? <Badge variant="outline">Serie</Badge> : null}
                   <Badge variant="outline">{`${booking.confirmed_participants}/${booking.max_participants} bestätigt`}</Badge>
                 </div>
               </div>
@@ -481,7 +753,7 @@ export default function BookingsPage() {
                 </CardContent>
               </Card>
             ) : (
-              upcomingBookings.map((booking) => renderBookingCard(booking))
+              groupBookings(upcomingBookings).map((group) => renderGroupCard(group))
             )}
           </TabsContent>
 
@@ -499,7 +771,7 @@ export default function BookingsPage() {
                 </CardContent>
               </Card>
             ) : (
-              pastBookings.map((booking) => renderBookingCard(booking, true))
+              groupBookings(pastBookings).map((group) => renderGroupCard(group, true))
             )}
           </TabsContent>
 
@@ -539,20 +811,33 @@ export default function BookingsPage() {
                   <p className="text-sm text-muted-foreground">{detailBooking.description}</p>
                 )}
                 <div className="text-sm text-muted-foreground">
+                  Organisator:{" "}
+                  <span className="font-semibold">{detailBooking.owner_name || "Unbekannt"}</span>
+                </div>
+                {detailBooking.recurrence_id && (
+                  <div className="rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                    Regelmäßige Buchung bis{" "}
+                    {detailBooking.recurrence_end
+                      ? new Date(detailBooking.recurrence_end).toLocaleDateString("de-DE")
+                      : "Ende nicht definiert"}
+                    . Einladungen gelten für die gesamte Serie.
+                  </div>
+                )}
+                <div className="text-sm text-muted-foreground">
                   {detailBooking.confirmed_participants}/{detailBooking.max_participants} bestätigt · Gebäude{" "}
                   {detailBooking.room.building_code}, {detailBooking.room.floor}. Etage
                 </div>
                 <div>
                   <h3 className="font-medium mb-2">Teilnehmer</h3>
                   <div className="space-y-2 text-sm">
-                    <div>
-                      <span className="font-semibold">Du</span> · Gastgeber
-                    </div>
                     {detailBooking.invites.map((invite) => (
                       <div key={invite.invite_id} className="flex items-center justify-between">
                         <div>
                           <p className="font-medium">{invite.invitee_name || invite.invitee_email}</p>
                           <p className="text-muted-foreground text-xs">{invite.invitee_email}</p>
+                          {invite.recurring_note && (
+                            <p className="text-[11px] text-blue-700">{invite.recurring_note}</p>
+                          )}
                         </div>
                         <Badge className={(INVITE_STATUS_LABELS[invite.status] || { color: "bg-gray-100 text-gray-700" }).color}>
                           {INVITE_STATUS_LABELS[invite.status]?.label ?? invite.status}
@@ -664,6 +949,47 @@ export default function BookingsPage() {
                         </DialogFooter>
                       </div>
                     ) : null}
+                    {detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => handleLeaveBooking(detailBooking)}
+                          disabled={leaveLoading === detailBooking.booking_id}
+                        >
+                          {leaveLoading === detailBooking.booking_id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            "Einladung für diesen Termin stornieren"
+                          )}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          onClick={() => handleLeaveSeries(detailBooking)}
+                          disabled={leaveSeriesLoading === detailBooking.recurrence_id}
+                        >
+                          {leaveSeriesLoading === detailBooking.recurrence_id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            "Serie stornieren"
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                    {!detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="destructive"
+                          onClick={() => handleLeaveBooking(detailBooking)}
+                          disabled={leaveLoading === detailBooking.booking_id}
+                        >
+                          {leaveLoading === detailBooking.booking_id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            "Buchung stornieren"
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -671,6 +997,77 @@ export default function BookingsPage() {
           ) : (
             <p className="text-sm text-muted-foreground">Es konnten keine Details geladen werden.</p>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmCancel} onOpenChange={(open) => !open && setConfirmCancel(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Stornierung bestätigen</DialogTitle>
+            <DialogDescription>
+              {confirmCancel?.type === "series"
+                ? "Möchtest du die gesamte Serie wirklich stornieren?"
+                : "Möchtest du diesen Termin wirklich stornieren?"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmCancel(null)}>
+              Abbrechen
+            </Button>
+            {confirmCancel ? (
+              <Button
+                variant="destructive"
+                onClick={() => handleCancelBooking(confirmCancel.booking, confirmCancel.type === "series")}
+                disabled={cancelLoading === confirmCancel.booking.booking_id}
+              >
+                {cancelLoading === confirmCancel.booking.booking_id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : confirmCancel.type === "series" ? (
+                  "Serie stornieren"
+                ) : (
+                  "Termin stornieren"
+                )}
+              </Button>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmLeave} onOpenChange={(open) => !open && setConfirmLeave(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Einladung stornieren</DialogTitle>
+            <DialogDescription>
+              {confirmLeave?.series
+                ? "Möchtest du deine Einladung für die gesamte Serie wirklich stornieren?"
+                : "Möchtest du deine Einladung für diesen Termin wirklich stornieren?"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmLeave(null)} disabled={leaveLoading || leaveSeriesLoading}>
+              Abbrechen
+            </Button>
+            {confirmLeave ? (
+              <Button
+                variant="destructive"
+                onClick={() =>
+                  confirmLeave.series ? handleLeaveSeries(confirmLeave.booking) : handleLeaveBooking(confirmLeave.booking)
+                }
+                disabled={
+                  leaveLoading === confirmLeave.booking.booking_id ||
+                  leaveSeriesLoading === confirmLeave.booking.recurrence_id
+                }
+              >
+                {leaveLoading === confirmLeave.booking.booking_id || leaveSeriesLoading === confirmLeave.booking.recurrence_id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : confirmLeave.series ? (
+                  "Serie stornieren"
+                ) : (
+                  "Termin stornieren"
+                )}
+              </Button>
+            ) : null}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

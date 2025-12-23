@@ -9,7 +9,16 @@ BEGIN
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'booking_invite_status') THEN
-        CREATE TYPE booking_invite_status AS ENUM ('pending', 'accepted', 'declined', 'cancelled');
+        CREATE TYPE booking_invite_status AS ENUM ('pending', 'accepted', 'cancelled');
+    ELSE
+        -- Remove 'declined' if it exists
+        IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'declined' AND enumtypid = 'booking_invite_status'::regtype) THEN
+            ALTER TYPE booking_invite_status RENAME TO booking_invite_status_old;
+            CREATE TYPE booking_invite_status AS ENUM ('pending', 'accepted', 'cancelled');
+            ALTER TABLE room_booking_invites
+                ALTER COLUMN status TYPE booking_invite_status USING status::text::booking_invite_status;
+            DROP TYPE booking_invite_status_old;
+        END IF;
     END IF;
 END
 $$;
@@ -26,6 +35,8 @@ CREATE TABLE IF NOT EXISTS public.room_bookings (
     max_participants INTEGER NOT NULL,
     confirmed_participants INTEGER NOT NULL DEFAULT 1,
     status booking_status NOT NULL DEFAULT 'confirmed',
+    recurrence_id UUID NULL,
+    recurrence_end TIMESTAMPTZ NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

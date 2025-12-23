@@ -172,6 +172,8 @@ class RoomBooking(Base):
         nullable=False,
         server_default=text("'confirmed'"),
     )
+    recurrence_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    recurrence_end = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -189,7 +191,7 @@ class RoomBookingInvite(Base):
     invitee_name = Column(String(255))
     invite_code = Column(UUID(as_uuid=True), nullable=False, server_default=func.gen_random_uuid())
     status = Column(
-        Enum("pending", "accepted", "declined", "cancelled", name="booking_invite_status", create_type=False),
+        Enum("pending", "accepted", "cancelled", name="booking_invite_status", create_type=False),
         nullable=False,
         server_default=text("'pending'"),
     )

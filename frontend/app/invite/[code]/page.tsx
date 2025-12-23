@@ -15,6 +15,8 @@ type InviteDetail = {
     purpose: string
     description: string | null
     status: string
+    recurrence_end?: string | null
+    recurring_note?: string | null
   }
 }
 
@@ -60,6 +62,13 @@ export default async function InvitePage({ params }: { params: InvitePageParams 
           <p>{invite.purpose}</p>
           {invite.description && <p>{invite.description}</p>}
           <p>Status: <span className="font-semibold text-gray-900">{invite.status}</span></p>
+          {invite.recurring_note ? (
+            <p className="font-semibold text-blue-700">{invite.recurring_note}</p>
+          ) : invite.recurrence_end ? (
+            <p className="text-muted-foreground">
+              Regelmäßige Buchung bis {new Date(invite.recurrence_end).toLocaleDateString("de-DE")}
+            </p>
+          ) : null}
         </div>
         <div className="mt-6 space-y-3 text-sm">
           <p>

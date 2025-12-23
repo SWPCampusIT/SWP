@@ -126,7 +126,10 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [appOrigin, setAppOrigin] = useState("")
   const [suggestions, setSuggestions] = useState<InviteLink[]>([])
   const [userRoles, setUserRoles] = useState<string[]>([])
+  const [recurring, setRecurring] = useState(false)
+  const [recurrenceEnd, setRecurrenceEnd] = useState<Date | undefined>(undefined)
   const { toast } = useToast()
+  const isPrivileged = useMemo(() => userRoles.some((role) => ["admin", "faculty", "prof"].includes(role)), [userRoles])
 
   useEffect(() => {
     setAppOrigin(window.location.origin)
@@ -326,6 +329,34 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       })
       return
     }
+    if (recurring && groupType === "public") {
+      toast({
+        title: "Nicht erlaubt",
+        description: "Regelmäßige Buchungen sind für öffentliche Lerngruppen nicht möglich.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (recurring) {
+      if (!recurrenceEnd) {
+        toast({
+          title: "Enddatum fehlt",
+          description: "Bitte wähle ein Enddatum für die Wiederholung.",
+          variant: "destructive",
+        })
+        return
+      }
+      const maxEnd = new Date(date)
+      maxEnd.setMonth(maxEnd.getMonth() + 6)
+      if (recurrenceEnd > maxEnd) {
+        toast({
+          title: "Enddatum zu weit in der Zukunft",
+          description: "Wiederholungen sind maximal 6 Monate erlaubt.",
+          variant: "destructive",
+        })
+        return
+      }
+    }
     const payload = {
       room_code: roomCode,
       start_time: combineDateTime(date, startTime),
@@ -337,6 +368,8 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       invites: invites.map((invite) => ({
         email: invite.email,
       })),
+      recurring: isPrivileged ? recurring : false,
+      recurrence_end: isPrivileged && recurring && recurrenceEnd ? combineDateTime(recurrenceEnd, startTime) : null,
     }
     setSubmitting(true)
     try {
@@ -355,9 +388,15 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
           "Buchung konnte nicht erstellt werden."
         throw new Error(message)
       }
+      const hadRecurring = Boolean(responseBody?.recurring_result)
+      const failureCount = responseBody?.recurring_result?.failures?.length ?? 0
       toast({
-        title: "Buchung erstellt",
-        description: "Der Raum wurde erfolgreich reserviert.",
+        title: hadRecurring ? "Serienbuchung erstellt" : "Buchung erstellt",
+        description: hadRecurring
+          ? failureCount
+            ? `Einige Termine konnten nicht angelegt werden (${failureCount}).`
+            : "Alle Termine wurden angelegt."
+          : "Der Raum wurde erfolgreich reserviert.",
       })
       router.refresh()
       if (responseBody?.invites?.length) {
@@ -380,6 +419,8 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       setDate(undefined)
       setStartTime("")
       setEndTime("")
+      setRecurring(false)
+      setRecurrenceEnd(undefined)
     } catch (error) {
       toast({
         title: "Fehler",
@@ -444,6 +485,42 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
           </Select>
         </div>
       </div>
+
+      {isPrivileged && (
+        <div className="space-y-2">
+          <Label>Wiederholung (nur für Berechtigte)</Label>
+          <div className="flex flex-col gap-3 rounded-md border p-3">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={recurring}
+                onChange={(e) => setRecurring(e.target.checked)}
+                className="h-4 w-4"
+              />
+              <span>Wöchentlich bis Enddatum</span>
+            </label>
+            {recurring && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="recurrenceEnd">Enddatum (max. 6 Monate)</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn("w-full justify-start text-left font-normal", !recurrenceEnd && "text-muted-foreground")}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {recurrenceEnd ? format(recurrenceEnd, "PPP", { locale: de }) : <span>Enddatum wählen</span>}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar mode="single" selected={recurrenceEnd} onSelect={setRecurrenceEnd} initialFocus locale={de} />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="purpose">Verwendungszweck</Label>

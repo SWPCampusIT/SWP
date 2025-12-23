@@ -29,7 +29,13 @@ type BookingEntry = {
   status: string
   owner_id: number
   participant_status: string | null
-  invites: { invite_id: number; invitee_email: string; invitee_name: string | null; status: string }[]
+  invites: {
+    invite_id: number
+    invitee_email: string
+    invitee_name: string | null
+    status: string
+    recurring_note?: string | null
+  }[]
 }
 
 const APP_BASE_URL =
@@ -46,7 +52,7 @@ async function fetchMe(cookieHeader: string): Promise<MeResponse | null> {
 }
 
 async function fetchBookings(cookieHeader: string): Promise<BookingEntry[] | null> {
-  const res = await fetch(`${APP_BASE_URL}/api/bookings`, {
+  const res = await fetch(`${APP_BASE_URL}/api/bookings?include_invites=true`, {
     headers: { cookie: cookieHeader },
     cache: "no-store",
   })
@@ -115,7 +121,13 @@ export default async function PlannerPage({
   const isAdmin = me.roles.map((r) => r.toLowerCase()).includes("admin")
   const CANCELLED = new Set(["cancelled", "rejected"])
   const activeBookings = bookings.filter((entry) => !CANCELLED.has((entry.status || "").toLowerCase()))
-  const visibleBookings = isAdmin ? activeBookings : activeBookings.filter((entry) => entry.owner_id === me.id)
+  const visibleBookings = isAdmin
+    ? activeBookings
+    : activeBookings.filter(
+        (entry) =>
+          entry.owner_id === me.id ||
+          entry.participant_status === "accepted",
+      )
 
   const filtered = visibleBookings.filter((entry) => {
     const start = new Date(entry.start_time)

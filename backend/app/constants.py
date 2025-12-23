@@ -11,7 +11,6 @@ BOOKING_STATUSES = {
 BOOKING_INVITE_STATUSES = {
     "pending": "pending",
     "accepted": "accepted",
-    "declined": "declined",
     "cancelled": "cancelled",
 }
 
@@ -34,3 +33,5 @@ BOOKING_TIMEZONE = os.getenv("BOOKING_TIMEZONE", "Europe/Berlin")
 LOCAL_TZ = ZoneInfo(BOOKING_TIMEZONE)
 MAX_INVITE_FACTOR = int(os.getenv("MAX_INVITE_FACTOR", "4"))
 STUDENT_MAX_ACTIVE_BOOKINGS = int(os.getenv("STUDENT_MAX_ACTIVE_BOOKINGS", "5"))
+MAX_RECURRENCE_MONTHS = int(os.getenv("MAX_RECURRENCE_MONTHS", "6"))
+RECURRING_PRIVILEGED_ROLES = {"admin", "faculty", "prof"}

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/components/ui/use-toast"
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 
 type PlannerEntry = {
   booking_id: string
@@ -28,7 +28,16 @@ type PlannerEntry = {
   status: string
   participant_status: string | null
   owner_id: number
-  invites: { invite_id: number; invitee_email: string; invitee_name: string | null; status: string }[]
+  owner_name?: string | null
+  invites: {
+    invite_id: number
+    invitee_email: string
+    invitee_name: string | null
+    status: string
+    recurring_note?: string | null
+  }[]
+  recurrence_id?: string | null
+  recurrence_end?: string | null
 }
 
 type PlannerDay = {
@@ -61,7 +70,48 @@ export default function PlannerClient({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(false)
   const [confirmBulkOpen, setConfirmBulkOpen] = useState(false)
+  const [cancelSeriesBulk, setCancelSeriesBulk] = useState(false)
+  const [cancelSeriesLoading, setCancelSeriesLoading] = useState(false)
+  const [confirmSeries, setConfirmSeries] = useState<string | null>(null)
+  const [confirmSingle, setConfirmSingle] = useState<{ booking: PlannerEntry; inviteeLeave: boolean } | null>(null)
   const { toast } = useToast()
+
+  useEffect(() => {
+    const cleaned = plannerDays.map((day) => ({
+      ...day,
+      entries: day.entries.filter(
+        (e) => e.owner_id === viewerId || e.participant_status === "accepted",
+      ),
+    }))
+    setDays(cleaned)
+    setSelected(null)
+    setSelectedIds(new Set())
+    setSelectionMode(false)
+  }, [plannerDays, viewerId])
+
+  useEffect(() => {
+    const handleRemoved = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {}
+      const { bookingId, recurrenceId } = detail
+      setDays((prev) =>
+        prev.map((day) => ({
+          ...day,
+          entries: day.entries.filter((entry) => {
+            if (recurrenceId) {
+              return entry.recurrence_id !== recurrenceId
+            }
+            return entry.booking_id !== bookingId
+          }),
+        })),
+      )
+    }
+    window.addEventListener("planner:booking-removed", handleRemoved)
+    window.addEventListener("planner:series-removed", handleRemoved)
+    return () => {
+      window.removeEventListener("planner:booking-removed", handleRemoved)
+      window.removeEventListener("planner:series-removed", handleRemoved)
+    }
+  }, [])
 
   useEffect(() => {
     // Beim Öffnen/Schließen Dialog den Invite-Toggle zurücksetzen
@@ -93,19 +143,22 @@ export default function PlannerClient({
       const next = new Set(prev)
       const target = days.find((d) => d.date === isoDate)
       if (target) {
-        const allSelected = target.entries.every((entry) => next.has(entry.booking_id))
-        if (allSelected) {
-          target.entries.forEach((entry) => next.delete(entry.booking_id))
-        } else {
-          target.entries.forEach((entry) => next.add(entry.booking_id))
-        }
+        const futureEntries = target.entries.filter((entry) => new Date(entry.end_time).getTime() >= nowMs)
+        const allSelected = futureEntries.length > 0 && futureEntries.every((entry) => next.has(entry.booking_id))
+        futureEntries.forEach((entry) => {
+          if (allSelected) next.delete(entry.booking_id)
+          else next.add(entry.booking_id)
+        })
       }
       return next
     })
   }
 
   const selectWeek = () => {
-    const allIds = days.flatMap((d) => d.entries.map((e) => e.booking_id))
+    const allIds = days
+      .flatMap((d) => d.entries)
+      .filter((e) => new Date(e.end_time).getTime() >= nowMs)
+      .map((e) => e.booking_id)
     const alreadyAllSelected = allIds.every((id) => selectedIds.has(id))
     if (alreadyAllSelected) {
       setSelectedIds(new Set())
@@ -127,6 +180,8 @@ export default function PlannerClient({
       return next
     })
   }
+
+  const nowMs = Date.now()
 
   const renderDayEntries = (dayEntries: PlannerEntry[]) => {
     if (!dayEntries.length) return null
@@ -154,6 +209,7 @@ export default function PlannerClient({
     return positioned.map(({ entry, col, startMs, endMs }, idx) => {
       const start = new Date(entry.start_time)
       const end = new Date(entry.end_time)
+      const isPast = end.getTime() < nowMs
       const startMinutes = start.getHours() * 60 + start.getMinutes()
       const normalizedStart = Math.max(startMinutes - timelineStartMinutes, 0)
       const rawDuration = Math.max((end.getTime() - start.getTime()) / 60000, MIN_BLOCK_MINUTES)
@@ -170,10 +226,11 @@ export default function PlannerClient({
       const canSeePrivate = !isPrivate || entry.owner_id === viewerId || isAdmin
       const title = isPrivate && !canSeePrivate ? "Private Gruppe" : entry.purpose || "Reservierung"
       const mine = entry.owner_id === viewerId
-      const blockColors = mine
+      const participant = entry.participant_status === "accepted"
+      const blockColors = mine || participant
         ? "border-green-300 bg-green-100 text-green-900"
         : "border-blue-300 bg-blue-50/90 text-blue-900"
-      const hoverClass = mine ? "hover:bg-green-200" : "hover:bg-blue-100"
+      const hoverClass = isPast ? "" : mine || participant ? "hover:bg-green-200" : "hover:bg-blue-100"
       const overlapping = positioned.filter(
         (p) => p.startMs < endMs && p.endMs > startMs,
       )
@@ -182,16 +239,16 @@ export default function PlannerClient({
       const widthPercent = 100 / Math.max(clusterCols, 1)
       const leftPercent = (col / Math.max(clusterCols, 1)) * 100
       const isSelected = selectedIds.has(entry.booking_id)
-      const selectedClasses = `${blockColors} ring-2 ring-blue-500`
-      const baseClasses = `${blockColors} ${hoverClass}`
+      const selectedClasses = `${blockColors} ring-2 ring-blue-500 ${isPast ? "opacity-60 cursor-default" : ""}`
+      const baseClasses = `${blockColors} ${hoverClass} ${isPast ? "opacity-60 cursor-default" : ""}`
 
       return (
         <div
           key={`${entry.start_time}-${entry.end_time}-${idx}`}
           onClick={() => {
-            if (selectionActive) {
+            if (selectionActive && !isPast) {
               toggleSelection(entry.booking_id)
-            } else {
+            } else if (!selectionActive) {
               setSelected(entry)
             }
           }}
@@ -237,18 +294,33 @@ export default function PlannerClient({
 
   const handleCancel = async () => {
     if (!selected) return
+    if (new Date(selected.end_time).getTime() < nowMs) {
+      toast({ title: "Hinweis", description: "Vergangene Buchungen können nicht mehr storniert werden." })
+      return
+    }
+    const isInvitee = Boolean(selected.participant_status && selected.owner_id !== viewerId)
+    if (!confirmSingle) {
+      setConfirmSingle({ booking: selected, inviteeLeave: isInvitee })
+      return
+    }
+    setConfirmSingle(null)
     setBusy(true)
     try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(selected.booking_id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cancel: true }),
-      })
+      const res = await fetch(
+        isInvitee
+          ? `/api/bookings/${encodeURIComponent(selected.booking_id)}/leave`
+          : `/api/bookings/${encodeURIComponent(selected.booking_id)}`,
+        {
+          method: isInvitee ? "POST" : "PATCH",
+          headers: isInvitee ? {} : { "Content-Type": "application/json" },
+          body: isInvitee ? undefined : JSON.stringify({ cancel: true }),
+        },
+      )
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         throw new Error(body?.detail || "Stornierung fehlgeschlagen.")
       }
-      toast({ title: "Storniert", description: "Die Buchung wurde storniert." })
+      toast({ title: "Buchung storniert" })
       setDays((prev) =>
         prev.map((day) => ({
           ...day,
@@ -269,37 +341,209 @@ export default function PlannerClient({
     }
   }
 
+  const handleLeaveSeries = async (recurrenceId: string) => {
+    setBusy(true)
+    // Hole alle Buchungen (inkl. Einladungen) und filtere die Serie, damit auch Termine außerhalb der aktuellen Woche verlassen werden.
+    let seriesEntries =
+      days.flatMap((d) => d.entries).filter((e) => e.recurrence_id === recurrenceId)
+    try {
+      const res = await fetch("/api/bookings?include_invites=true", { cache: "no-store" })
+      if (res.ok) {
+        const data = await res.json().catch(() => null)
+        const all = Array.isArray(data?.bookings) ? data.bookings : []
+        seriesEntries = all.filter((entry: any) => entry.recurrence_id === recurrenceId)
+      }
+    } catch {
+      // Wenn der Fetch fehlschlägt, nutze nur die aktuell bekannten Einträge.
+    }
+    const failed: string[] = []
+    for (const entry of seriesEntries) {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(entry.booking_id)}/leave`, { method: "POST" })
+        if (!res.ok) failed.push(entry.booking_id)
+      } catch {
+        failed.push(entry.booking_id)
+      }
+    }
+    if (failed.length === seriesEntries.length) {
+      toast({ title: "Fehler", description: "Serie konnte nicht storniert werden.", variant: "destructive" })
+    } else {
+      toast({ title: "Serie storniert" })
+      setDays((prev) =>
+        prev.map((day) => ({
+          ...day,
+          entries: day.entries.filter((entry) => entry.recurrence_id !== recurrenceId),
+        })),
+      )
+      setSelected(null)
+      setSelectedIds(new Set())
+    }
+    setBusy(false)
+  }
+
+  const confirmAndCancelSeries = async () => {
+    if (!confirmSeries) return
+    const recId = confirmSeries
+    setConfirmBulkOpen(false)
+    setConfirmSeries(null)
+    setCancelSeriesLoading(true)
+    try {
+      const seriesEntries = days.flatMap((d) => d.entries).filter((e) => e.recurrence_id === recId)
+      const inviteeSeries = seriesEntries.some((e) => e.participant_status && e.owner_id !== viewerId)
+      if (inviteeSeries) {
+        await handleLeaveSeries(recId)
+      } else {
+        const ownerBookingId =
+          seriesEntries.find((e) => e.owner_id === viewerId)?.booking_id ||
+          selected?.booking_id ||
+          seriesEntries[0]?.booking_id
+        if (!ownerBookingId) {
+          throw new Error("Keine passende Buchung für Serien-Storno gefunden.")
+        }
+        const res = await fetch(`/api/bookings/${encodeURIComponent(ownerBookingId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cancel: true, cancel_series: true }),
+        })
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          throw new Error(body?.detail || "Serie konnte nicht storniert werden.")
+        }
+        toast({ title: "Serie storniert" })
+        setDays((prev) =>
+          prev.map((day) => ({
+            ...day,
+            entries: day.entries.filter((entry) => entry.recurrence_id !== recId),
+          })),
+        )
+        setSelected(null)
+        setSelectedIds(new Set())
+        setSelectionMode(false)
+      }
+    } catch (err) {
+      toast({
+        title: "Fehler",
+        description: err instanceof Error ? err.message : "Serie konnte nicht storniert werden.",
+        variant: "destructive",
+      })
+    } finally {
+      setCancelSeriesLoading(false)
+      setConfirmSeries(null)
+    }
+  }
   const handleBulkCancel = async () => {
     if (!selectedIds.size) return
+    setCancelSeriesBulk(false)
     setConfirmBulkOpen(true)
   }
 
-  const performBulkCancel = async (ids: string[]) => {
+  const performBulkCancel = async (ids: string[], cancelSeriesForRecurring: boolean) => {
     if (!ids.length) {
       setConfirmBulkOpen(false)
       return
     }
     setBusy(true)
     const failed: string[] = []
-    for (const id of ids) {
+    let allEntries = days.flatMap((d) => d.entries)
+    const byId = new Map(allEntries.map((e) => [e.booking_id, e]))
+    if (cancelSeriesForRecurring) {
       try {
-        const res = await fetch(`/api/bookings/${encodeURIComponent(id)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cancel: true }),
+        const res = await fetch("/api/bookings?include_invites=true", { cache: "no-store" })
+        if (res.ok) {
+          const data = await res.json().catch(() => null)
+          if (Array.isArray(data?.bookings)) {
+            allEntries = data.bookings
+            allEntries.forEach((entry: any) => byId.set(entry.booking_id, entry))
+          }
+        }
+      } catch {
+        // fallback auf lokale Einträge
+      }
+    }
+    const processedSeries = new Set<string>()
+
+    const tasks: { id: string; cancelSeries: boolean; inviteeLeave: boolean; recurrenceId?: string | null }[] = []
+    const added = new Set<string>()
+    for (const id of ids) {
+      const entry = byId.get(id)
+      if (!entry) continue
+      const isPast = new Date(entry.end_time).getTime() < nowMs
+      if (isPast) {
+        failed.push(id)
+        continue
+      }
+      if (cancelSeriesForRecurring && entry.recurrence_id) {
+        if (processedSeries.has(entry.recurrence_id)) continue
+        processedSeries.add(entry.recurrence_id)
+        const isInvitee = Boolean(entry.participant_status && entry.owner_id !== viewerId)
+        if (isInvitee) {
+          const seriesEntries = allEntries.filter(
+            (e: any) => e.recurrence_id === entry.recurrence_id && e.participant_status,
+          )
+          for (const se of seriesEntries) {
+            if (added.has(se.booking_id)) continue
+            added.add(se.booking_id)
+            tasks.push({
+              id: se.booking_id,
+              cancelSeries: false,
+              inviteeLeave: true,
+              recurrenceId: entry.recurrence_id,
+            })
+          }
+        } else {
+          if (added.has(id)) continue
+          added.add(id)
+          tasks.push({
+            id,
+            cancelSeries: true,
+            inviteeLeave: false,
+            recurrenceId: entry.recurrence_id,
+          })
+        }
+      } else {
+        if (added.has(id)) continue
+        added.add(id)
+        tasks.push({
+          id,
+          cancelSeries: false,
+          inviteeLeave: Boolean(entry.participant_status && entry.owner_id !== viewerId),
+          recurrenceId: entry.recurrence_id,
         })
+      }
+    }
+
+    for (const task of tasks) {
+      try {
+        const res = await fetch(
+          task.inviteeLeave
+            ? `/api/bookings/${encodeURIComponent(task.id)}/leave`
+            : `/api/bookings/${encodeURIComponent(task.id)}`,
+          {
+            method: task.inviteeLeave ? "POST" : "PATCH",
+            headers: task.inviteeLeave ? {} : { "Content-Type": "application/json" },
+            body: task.inviteeLeave ? undefined : JSON.stringify({ cancel: true, cancel_series: task.cancelSeries }),
+          },
+        )
         if (!res.ok) {
-          failed.push(id)
+          failed.push(task.id)
           continue
         }
         setDays((prev) =>
-          prev.map((day) => ({
-            ...day,
-            entries: day.entries.filter((entry) => entry.booking_id !== id),
-          })),
+          prev.map((day) => {
+            if ((task.cancelSeries || (cancelSeriesForRecurring && task.inviteeLeave)) && task.recurrenceId) {
+              return {
+                ...day,
+                entries: day.entries.filter((entryDay) => entryDay.recurrence_id !== task.recurrenceId),
+              }
+            }
+            return {
+              ...day,
+              entries: day.entries.filter((entry) => entry.booking_id !== task.id),
+            }
+          }),
         )
       } catch (err) {
-        failed.push(id)
+        failed.push(task.id)
       }
     }
     if (failed.length) {
@@ -309,7 +553,7 @@ export default function PlannerClient({
         variant: "destructive",
       })
     } else {
-      toast({ title: "Storniert", description: "Ausgewählte Buchungen wurden storniert." })
+      toast({ title: "Buchungen storniert" })
     }
     setSelectedIds(new Set())
     setConfirmBulkOpen(false)
@@ -444,6 +688,17 @@ export default function PlannerClient({
                   {selected.room.code}
                 </Link>
               </div>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">Organisator</span>
+                <span className="text-sm text-muted-foreground">
+                  {selected.owner_name || "Unbekannt"}
+                </span>
+              </div>
+              {new Date(selected.end_time).getTime() < nowMs && (
+                <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Vergangene Buchungen können nicht mehr bearbeitet werden.
+                </div>
+              )}
               <div>
                 <p className="text-muted-foreground text-xs">Zeitraum</p>
                 <p>
@@ -465,7 +720,36 @@ export default function PlannerClient({
                   <p className="text-muted-foreground text-xs">Gruppentyp</p>
                   <p className="font-semibold capitalize">{selected.group_type}</p>
                 </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Kapazität</p>
+                  <p className="font-semibold">
+                    {selected.confirmed_participants}/{selected.max_participants} bestätigt
+                  </p>
+                </div>
               </div>
+              {selected.recurrence_id && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">
+                    Serienbuchung bis{" "}
+                    {selected.recurrence_end
+                      ? new Date(selected.recurrence_end).toLocaleDateString("de-DE")
+                      : "Ende nicht definiert"}
+                  </span>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={cancelSeriesLoading}
+                    onClick={async () => {
+                      if (selected.recurrence_id) {
+                        setConfirmBulkOpen(false)
+                        setConfirmSeries(selected.recurrence_id)
+                      }
+                    }}
+                  >
+                    Serie stornieren
+                  </Button>
+                </div>
+              )}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
@@ -504,13 +788,22 @@ export default function PlannerClient({
                           : invite.status === "pending"
                             ? "bg-blue-50 text-blue-700"
                             : "bg-red-50 text-red-700"
+                      const statusLabel =
+                        invite.status === "accepted"
+                          ? "Bestätigt"
+                          : invite.status === "pending"
+                            ? "Ausstehend"
+                            : "Abgelehnt"
                       return (
                         <div key={invite.invite_id} className="flex items-center justify-between text-xs">
-                          <span>
-                            {invite.invitee_name || invite.invitee_email} ({invite.invitee_email})
-                          </span>
+                          <div className="flex flex-col">
+                            <span>
+                              {invite.invitee_name || invite.invitee_email} ({invite.invitee_email})
+                            </span>
+                            {invite.recurring_note && <span className="text-[11px] text-blue-700">{invite.recurring_note}</span>}
+                          </div>
                           <Badge className={statusColor} variant="secondary">
-                            {invite.status}
+                            {statusLabel}
                           </Badge>
                         </div>
                       )
@@ -526,7 +819,11 @@ export default function PlannerClient({
                 <Button variant="secondary" onClick={() => setSelected(null)} disabled={busy}>
                   Schließen
                 </Button>
-                <Button variant="destructive" onClick={handleCancel} disabled={busy}>
+                <Button
+                  variant="destructive"
+                  onClick={handleCancel}
+                  disabled={busy || new Date(selected.end_time).getTime() < nowMs}
+                >
                   Stornieren
                 </Button>
               </div>
@@ -535,7 +832,7 @@ export default function PlannerClient({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmBulkOpen} onOpenChange={(open) => setConfirmBulkOpen(open)}>
+      <Dialog open={confirmBulkOpen} onOpenChange={(open) => !busy && setConfirmBulkOpen(open)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Mehrere Buchungen stornieren</DialogTitle>
@@ -544,16 +841,87 @@ export default function PlannerClient({
               werden.
             </DialogDescription>
           </DialogHeader>
+          {(() => {
+            const allEntries = days.flatMap((d) => d.entries)
+            const hasSeries = Array.from(selectedIds).some((id) => {
+              const entry = allEntries.find((e) => e.booking_id === id)
+              return entry?.recurrence_id
+            })
+            return hasSeries ? (
+              <div className="rounded-md border p-2 text-xs space-y-2">
+                <p className="font-semibold text-blue-800">Serien erkannt</p>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={cancelSeriesBulk}
+                    onChange={(e) => setCancelSeriesBulk(e.target.checked)}
+                  />
+                  Ganze Serie stornieren, falls vorhanden (sonst nur ausgewählte Termine).
+                </label>
+              </div>
+            ) : null
+          })()}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmBulkOpen(false)} disabled={busy}>
               Abbrechen
             </Button>
             <Button
               variant="destructive"
-              onClick={() => performBulkCancel(Array.from(selectedIds))}
+              onClick={() => {
+                if (cancelSeriesBulk) {
+                  const allEntries = days.flatMap((d) => d.entries)
+                  const seriesId = Array.from(selectedIds)
+                    .map((id) => allEntries.find((e) => e.booking_id === id)?.recurrence_id)
+                    .find((rec) => rec)
+                  if (seriesId) {
+                    setConfirmSeries(seriesId)
+                    return
+                  }
+                }
+                setConfirmBulkOpen(false)
+                performBulkCancel(Array.from(selectedIds), false)
+              }}
               disabled={busy}
             >
               Stornieren
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmSeries} onOpenChange={(open) => !open && setConfirmSeries(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Serie stornieren</DialogTitle>
+            <DialogDescription>
+              Möchtest du diese gesamte Serie wirklich stornieren? Diese Aktion kann nicht rückgängig gemacht werden.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmSeries(null)} disabled={cancelSeriesLoading}>
+              Abbrechen
+            </Button>
+            <Button variant="destructive" onClick={confirmAndCancelSeries} disabled={cancelSeriesLoading}>
+              {cancelSeriesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Serie stornieren"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmSingle} onOpenChange={(open) => !open && setConfirmSingle(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Buchung stornieren</DialogTitle>
+            <DialogDescription>
+              Möchtest du diese Buchung wirklich stornieren? Diese Aktion kann nicht rückgängig gemacht werden.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmSingle(null)} disabled={busy}>
+              Abbrechen
+            </Button>
+            <Button variant="destructive" onClick={handleCancel} disabled={busy}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Stornieren"}
             </Button>
           </div>
         </DialogContent>
