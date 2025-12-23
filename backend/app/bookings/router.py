@@ -22,6 +22,8 @@ from backend.app.models import (
     RecurringBookingFailure,
     RecurringBookingResult,
     RoomOut,
+    BookingInviteAddRequest,
+    AddInvitesResult,
 )
 from backend.app.auth.router import require_session
 from backend.app.constants import (
@@ -220,6 +222,8 @@ def _validate_invites_for_user(
 
     def _is_hs_domain(email: str) -> bool:
         return email.endswith("@hs-bochum.de")
+    def _is_student_domain(email: str) -> bool:
+        return email.endswith("@stud.hs-bochum.de")
     for invite in invites_payload:
         target_email = str(invite.email).strip().lower()
         if target_email == owner_email:
@@ -233,21 +237,24 @@ def _validate_invites_for_user(
                 "Mehrfache Einladung derselben Person ist nicht möglich.",
             )
         if "student" in roles:
+            if _is_hs_domain(target_email):
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Studierende dürfen keine Professoren/Hochschul-Accounts einladen.",
+                )
+            if not _is_student_domain(target_email):
+                # andere Domains einfach überspringen
+                skipped_emails.append(target_email)
+                continue
             invitee = db.query(User).filter(User.email == target_email).first()
             if invitee:
                 if "student" not in _user_roles(invitee):
-                    raise HTTPException(
-                        status.HTTP_400_BAD_REQUEST,
-                        "Studierende dürfen nur registrierte Studierende einladen.",
-                    )
+                    skipped_emails.append(target_email)
+                    continue
                 seen_emails.add(target_email)
                 normalized_invites.append(_normalize_invite_payload(invite))
             else:
-                if _is_hs_domain(target_email):
-                    raise HTTPException(
-                        status.HTTP_400_BAD_REQUEST,
-                        "Studierende dürfen keine Professoren/Hochschul-Accounts einladen.",
-                    )
+                # Nicht registrierter Student -> überspringen
                 skipped_emails.append(target_email)
         else:
             invitee = db.query(User).filter(User.email == target_email).first()
@@ -847,6 +854,123 @@ def decline_invite(
     db.commit()
     db.refresh(invite)
     return _invite_to_summary(invite)
+
+
+@router.post("/{booking_id}/invites", response_model=AddInvitesResult)
+def add_invites_to_booking(
+    booking_id: UUID,
+    payload: BookingInviteAddRequest,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    booking = (
+        db.query(RoomBooking)
+        .options(selectinload(RoomBooking.invites), joinedload(RoomBooking.room), joinedload(RoomBooking.user))
+        .filter(RoomBooking.booking_id == booking_id)
+        .first()
+    )
+    if not booking:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+    if booking.user_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur der Organisator kann Einladungen hinzufügen.")
+    if booking.status in CANCELLED_BOOKING_STATES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Buchung ist bereits storniert.")
+    now_local = datetime.now(tz=LOCAL_TZ)
+    if booking.end_time <= now_local:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen können nicht mehr geändert werden.")
+    if not payload.invites:
+        return AddInvitesResult(bookings=[_booking_to_response(booking)], failures=[], skipped_invites=[])
+
+    # valide und vorbereiten
+    owner_email = _normalize_email(user.email)
+    normalized_invites, skipped_initial = _validate_invites_for_user(payload.invites, user, db, owner_email)
+    if not normalized_invites and skipped_initial:
+        is_student = "student" in _user_roles(user)
+        hs_skipped = any(email.endswith("@hs-bochum.de") for email in skipped_initial)
+        if is_student and hs_skipped:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Studierende dürfen keine Professoren/Hochschul-Accounts einladen.",
+            )
+    if not normalized_invites:
+        return AddInvitesResult(bookings=[_booking_to_response(booking, skipped_invites=skipped_initial)], failures=[], skipped_invites=skipped_initial)
+
+    def _active_invite_count(b: RoomBooking) -> int:
+        return len([inv for inv in b.invites if inv.status != BOOKING_INVITE_STATUSES["cancelled"]])
+
+    def _add_invites_to_booking(target: RoomBooking):
+        existing_emails = {inv.invitee_email.lower() for inv in target.invites if inv.status != BOOKING_INVITE_STATUSES["cancelled"]}
+        new_invites = []
+        for inv in normalized_invites:
+            email = _normalize_email(inv.invitee_email)
+            if email in existing_emails:
+                continue
+            new_invites.append(
+                RoomBookingInvite(invitee_email=email, invitee_name=inv.invitee_name)
+            )
+            existing_emails.add(email)
+        if not new_invites:
+            return False, []
+        # Vorab-Hard-Limits prüfen, damit eine klare Fehlermeldung möglich ist
+        if _active_invite_count(target) + len(new_invites) > target.room.capacity * MAX_INVITE_FACTOR:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Zu viele Einladungen für diesen Raum (Limit nach MAX_INVITE_FACTOR überschritten).",
+            )
+        if target.confirmed_participants + _active_invite_count(target) + len(new_invites) > target.max_participants:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Teilnehmerzahl überschreitet die Raumkapazität.",
+            )
+        # Kapazität prüfen: confirmed + aktive + neue
+        target.invites.extend(new_invites)
+        target.updated_at = datetime.now(tz=LOCAL_TZ)
+        return True, new_invites
+
+    updated_bookings: list[RoomBooking] = []
+    failures: list[RecurringBookingFailure] = []
+    if payload.apply_to_series and booking.recurrence_id:
+        siblings = (
+            db.query(RoomBooking)
+            .options(selectinload(RoomBooking.invites), joinedload(RoomBooking.room), joinedload(RoomBooking.user))
+            .filter(RoomBooking.recurrence_id == booking.recurrence_id)
+            .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+            .all()
+        )
+        for sibling in siblings:
+            ok, _ = _add_invites_to_booking(sibling)
+            if ok:
+                updated_bookings.append(sibling)
+            else:
+                failures.append(
+                    RecurringBookingFailure(
+                        start_time=sibling.start_time,
+                        end_time=sibling.end_time,
+                        reason="Kapazität überschritten oder Einladung bereits vorhanden.",
+                    )
+                )
+    else:
+        try:
+            ok, _ = _add_invites_to_booking(booking)
+        except HTTPException:
+            # Single-Booking: leere Liste -> kein commit, Fehler durchreichen
+            raise
+        if not ok:
+            # Keine neuen Invites (Duplikate/skip) -> einfach Result mit skipped zurückgeben
+            return AddInvitesResult(bookings=[_booking_to_response(booking, skipped_invites=skipped_initial)], failures=[], skipped_invites=skipped_initial)
+        updated_bookings.append(booking)
+
+    if not updated_bookings:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Einladungen hinzugefügt.")
+
+    db.commit()
+    for b in updated_bookings:
+        db.refresh(b)
+
+    skipped = list({*skipped_initial})
+    responses = [_booking_to_response(b, skipped_invites=skipped) for b in updated_bookings]
+    return AddInvitesResult(bookings=responses, failures=failures, skipped_invites=skipped)
 
 
 @router.get("/{booking_id}", response_model=RoomBookingOut)

@@ -150,6 +150,11 @@ class BookingInviteIn(BaseModel):
     full_name: str | None = None
 
 
+class BookingInviteAddRequest(BaseModel):
+    invites: List[BookingInviteIn] = Field(default_factory=list)
+    apply_to_series: bool = False
+
+
 class BookingInviteOut(BaseModel):
     invite_id: int
     invite_code: UUID
@@ -218,6 +223,12 @@ class RoomBookingOut(BaseModel):
     recurrence_end: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AddInvitesResult(BaseModel):
+    bookings: List[RoomBookingOut]
+    failures: List["RecurringBookingFailure"] = Field(default_factory=list)
+    skipped_invites: List[str] = Field(default_factory=list)
 
 
 class RoomBookingUpdate(BaseModel):

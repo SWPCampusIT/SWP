@@ -109,10 +109,11 @@ export default function WeekPicker({ roomCode, initialStartDateISO, hash, target
       setSelectedValue(fallback)
       if (initialized) {
         const suffix = hash ? `${hash}` : ""
-        router.push(`/rooms/${encodeURIComponent(roomCode)}?start_date=${fallback}${suffix}`)
+        const base = targetPath ?? `/rooms/${encodeURIComponent(roomCode)}`
+        router.push(`${base}?start_date=${fallback}${suffix}`)
       }
     }
-  }, [weeks, month, year, selectedValue, initialized, hash, roomCode, router])
+  }, [weeks, month, year, selectedValue, initialized, hash, roomCode, router, targetPath])
 
   useEffect(() => {
     const nextInitial = new Date(initialStartDateISO)

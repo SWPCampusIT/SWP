@@ -120,6 +120,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [maxParticipants, setMaxParticipants] = useState("")
   const [invites, setInvites] = useState<InviteDraft[]>([])
   const [inviteEmail, setInviteEmail] = useState("")
+  const [bulkInviteText, setBulkInviteText] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [recentInvites, setRecentInvites] = useState<InviteLink[]>([])
   const [copyingInviteId, setCopyingInviteId] = useState<number | null>(null)
@@ -201,6 +202,19 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
     }
   }, [participantOptions, maxParticipants])
 
+  const generateInviteId = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID()
+    }
+    return Math.random().toString(36).slice(2)
+  }
+
+  const extractEmails = (text: string): string[] => {
+    const regex = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
+    const matches = text.match(regex) || []
+    return Array.from(new Set(matches.map((value) => value.trim().toLowerCase())))
+  }
+
   const addInvite = (emailValue?: string) => {
     const rawEmail = emailValue ?? inviteEmail
     if (!rawEmail) {
@@ -228,19 +242,55 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       })
       return
     }
-    const newId =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : Math.random().toString(36).slice(2)
     setInvites((prev) => [
       ...prev,
       {
-        id: newId,
+        id: generateInviteId(),
         email: normalized,
       },
     ])
     setInviteEmail("")
     setSuggestions([])
+  }
+
+  const addBulkInvites = () => {
+    const emails = extractEmails(bulkInviteText)
+    if (emails.length === 0) {
+      toast({
+        title: "Keine E-Mails gefunden",
+        description: "Bitte fuege eine Liste mit E-Mail-Adressen ein.",
+      })
+      return
+    }
+    const allowedDomains = ["@stud.hs-bochum.de", "@hs-bochum.de"]
+    const existing = new Set(invites.map((entry) => entry.email))
+    const added: InviteDraft[] = []
+    let skipped = 0
+    for (const email of emails) {
+      if (!allowedDomains.some((domain) => email.endsWith(domain))) {
+        skipped += 1
+        continue
+      }
+      if (existing.has(email)) {
+        skipped += 1
+        continue
+      }
+      existing.add(email)
+      added.push({ id: generateInviteId(), email })
+    }
+    if (added.length === 0) {
+      toast({
+        title: "Keine neuen Einladungen",
+        description: "Alle Adressen waren ungueltig oder bereits hinzugefuegt.",
+      })
+      return
+    }
+    setInvites((prev) => [...prev, ...added])
+    setBulkInviteText("")
+    toast({
+      title: "Einladungen hinzugefuegt",
+      description: `${added.length} hinzugefuegt${skipped ? `, ${skipped} uebersprungen` : ""}.`,
+    })
   }
 
   useEffect(() => {
@@ -583,6 +633,23 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
           />
           <Button type="button" variant="outline" onClick={() => addInvite()}>
             Hinzufügen
+          </Button>
+        </div>
+        <div className="space-y-2">
+          <Label className="text-xs text-muted-foreground">Mehrere E-Mails einfügen (eine pro Zeile oder aus Excel-Spalte kopieren)</Label>
+            <Textarea
+              className="placeholder:whitespace-pre-line"
+              rows={4}
+              placeholder={`z. B.:
+              max@stud.hs-bochum.de
+              lisa@stud.hs-bochum.de
+              ...`}
+             value={bulkInviteText}
+             onChange={(event) => setBulkInviteText(event.target.value)}
+           />
+
+          <Button type="button" variant="outline" onClick={addBulkInvites}>
+            Mehrere hinzufuegen
           </Button>
         </div>
         {inviteEmail && suggestions.length > 0 && (

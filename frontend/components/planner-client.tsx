@@ -76,6 +76,24 @@ export default function PlannerClient({
   const [confirmSingle, setConfirmSingle] = useState<{ booking: PlannerEntry; inviteeLeave: boolean } | null>(null)
   const { toast } = useToast()
 
+  const weekStartDate = new Date(`${weekStartIso}T00:00:00`)
+  const weekEndDate = new Date(weekStartDate)
+  weekEndDate.setDate(weekEndDate.getDate() + 7)
+
+  const rebuildDays = (entries: PlannerEntry[]) =>
+    Array.from({ length: 7 }, (_, idx) => {
+      const d = new Date(weekStartDate)
+      d.setDate(d.getDate() + idx)
+      const iso = d.toISOString().slice(0, 10)
+      const label = new Intl.DateTimeFormat("de-DE", {
+        weekday: "long",
+        day: "2-digit",
+        month: "2-digit",
+      }).format(d)
+      const dayEntries = entries.filter((e) => e.start_time.slice(0, 10) === iso)
+      return { date: iso, label, entries: dayEntries }
+    })
+
   useEffect(() => {
     const cleaned = plannerDays.map((day) => ({
       ...day,
@@ -123,6 +141,39 @@ export default function PlannerClient({
       setSelectionMode(false)
     }
   }, [selectionMode, selectedIds])
+
+  useEffect(() => {
+    const refreshFromServer = async () => {
+      try {
+        const res = await fetch("/api/bookings?include_invites=true", {
+          cache: "no-store",
+          credentials: "include",
+        })
+        const payload = await res.json().catch(() => null)
+        if (!res.ok || !Array.isArray(payload?.bookings)) return
+        const CANCELLED = new Set(["cancelled", "rejected"])
+        const entries = (payload.bookings as PlannerEntry[])
+          .filter((b) => !CANCELLED.has((b.status || "").toLowerCase()))
+          .filter((b) =>
+            isAdmin ? true : b.owner_id === viewerId || b.participant_status === "accepted",
+          )
+          .filter((b) => {
+            const start = new Date(b.start_time)
+            return start >= weekStartDate && start < weekEndDate
+          })
+        setDays(rebuildDays(entries))
+        setSelected(null)
+        setSelectedIds(new Set())
+        setSelectionMode(false)
+      } catch {
+        // still leave current state
+      }
+    }
+    window.addEventListener("booking:data-changed", refreshFromServer)
+    return () => {
+      window.removeEventListener("booking:data-changed", refreshFromServer)
+    }
+  }, [weekStartDate, weekEndDate, viewerId, isAdmin])
 
   const DAY_START_HOUR = 6
   const DAY_END_HOUR = 21
@@ -223,14 +274,15 @@ export default function PlannerClient({
       )
 
       const isPrivate = entry.group_type === "private"
-      const canSeePrivate = !isPrivate || entry.owner_id === viewerId || isAdmin
+      const isParticipant = entry.participant_status === "accepted"
+      const canSeePrivate = !isPrivate || entry.owner_id === viewerId || isAdmin || isParticipant
       const title = isPrivate && !canSeePrivate ? "Private Gruppe" : entry.purpose || "Reservierung"
       const mine = entry.owner_id === viewerId
-      const participant = entry.participant_status === "accepted"
+      const participant = isParticipant
       const blockColors = mine || participant
         ? "border-green-300 bg-green-100 text-green-900"
         : "border-blue-300 bg-blue-50/90 text-blue-900"
-      const hoverClass = isPast ? "" : mine || participant ? "hover:bg-green-200" : "hover:bg-blue-100"
+      const hoverClass = mine || participant ? "hover:bg-green-200" : "hover:bg-blue-100"
       const overlapping = positioned.filter(
         (p) => p.startMs < endMs && p.endMs > startMs,
       )
@@ -239,8 +291,8 @@ export default function PlannerClient({
       const widthPercent = 100 / Math.max(clusterCols, 1)
       const leftPercent = (col / Math.max(clusterCols, 1)) * 100
       const isSelected = selectedIds.has(entry.booking_id)
-      const selectedClasses = `${blockColors} ring-2 ring-blue-500 ${isPast ? "opacity-60 cursor-default" : ""}`
-      const baseClasses = `${blockColors} ${hoverClass} ${isPast ? "opacity-60 cursor-default" : ""}`
+      const selectedClasses = `${blockColors} ring-2 ring-blue-500 ${isPast ? "opacity-60" : ""}`
+      const baseClasses = `${blockColors} ${hoverClass} ${isPast ? "opacity-60" : ""}`
 
       return (
         <div
@@ -274,7 +326,11 @@ export default function PlannerClient({
             {formatTime(start)} – {formatTime(end)}
           </p>
           <div className="flex w-full items-center gap-2 text-[9px] font-semibold text-blue-800">
-            <Link href={`/rooms/${entry.room.code}`} className="underline" onClick={(e) => e.stopPropagation()}>
+            <Link
+              href={`/rooms/${entry.room.code}`}
+              className="underline text-blue-800"
+              onClick={(e) => e.stopPropagation()}
+            >
               {entry.room.code}
             </Link>
             <div className="flex-1" />
@@ -729,7 +785,7 @@ export default function PlannerClient({
               </div>
               {selected.recurrence_id && (
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">
+                  <span className="text-sm text-blue-800">
                     Serienbuchung bis{" "}
                     {selected.recurrence_end
                       ? new Date(selected.recurrence_end).toLocaleDateString("de-DE")
@@ -798,9 +854,8 @@ export default function PlannerClient({
                         <div key={invite.invite_id} className="flex items-center justify-between text-xs">
                           <div className="flex flex-col">
                             <span>
-                              {invite.invitee_name || invite.invitee_email} ({invite.invitee_email})
+                              {invite.invitee_name ? `${invite.invitee_name} (${invite.invitee_email})` : invite.invitee_email}
                             </span>
-                            {invite.recurring_note && <span className="text-[11px] text-blue-700">{invite.recurring_note}</span>}
                           </div>
                           <Badge className={statusColor} variant="secondary">
                             {statusLabel}

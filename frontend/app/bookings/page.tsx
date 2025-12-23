@@ -25,6 +25,7 @@ type RoomInfo = {
 
 type BookingInvite = {
   invite_id: number
+  invite_code: string
   invitee_email: string
   invitee_name: string | null
   status: string
@@ -55,6 +56,7 @@ type BookingItem = {
 type MeInfo = {
   id: number
   roles: string[]
+  email: string
 }
 
 type EditFormState = {
@@ -95,11 +97,29 @@ export default function BookingsPage() {
   const [savingEdit, setSavingEdit] = useState(false)
   const [cancelLoading, setCancelLoading] = useState<string | null>(null)
   const [leaveLoading, setLeaveLoading] = useState<string | null>(null)
+  const [inviteText, setInviteText] = useState("")
+  const [inviteApplySeries, setInviteApplySeries] = useState(false)
+  const [inviteLoading, setInviteLoading] = useState(false)
+  const [acceptLoading, setAcceptLoading] = useState<string | null>(null)
+  const [inviteModal, setInviteModal] = useState<{
+    booking: BookingItem
+    text: string
+    applySeries: boolean
+  } | null>(null)
+  const [showInviteList, setShowInviteList] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState<null | { type: "single" | "series"; booking: BookingItem }>(null)
   const [leaveSeriesLoading, setLeaveSeriesLoading] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState<null | { booking: BookingItem; series: boolean }>(null)
   const { toast } = useToast()
   const searchParams = useSearchParams()
+
+  useEffect(() => {
+    if (detailBooking?.invites?.length) {
+      setShowInviteList(true)
+    } else {
+      setShowInviteList(false)
+    }
+  }, [detailBooking?.invites?.length])
 
   useEffect(() => {
     let cancelled = false
@@ -119,7 +139,7 @@ export default function BookingsPage() {
           return
         }
         const mePayload = await meRes.json()
-        setMe({ id: mePayload.id, roles: mePayload.roles ?? [] })
+        setMe({ id: mePayload.id, roles: mePayload.roles ?? [], email: mePayload.email })
 
         const bookingsRes = await fetch("/api/bookings?include_invites=true", {
           cache: "no-store",
@@ -152,8 +172,11 @@ export default function BookingsPage() {
     }
 
     loadData()
+    const reload = () => loadData()
+    window.addEventListener("booking:data-changed", reload)
     return () => {
       cancelled = true
+      window.removeEventListener("booking:data-changed", reload)
     }
   }, [])
 
@@ -213,6 +236,12 @@ export default function BookingsPage() {
     return booking.owner_id !== me.id && Boolean(booking.participant_status)
   }
 
+  const extractEmails = (text: string): string[] => {
+    const regex = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
+    const matches = text.match(regex) || []
+    return Array.from(new Set(matches.map((m) => m.trim().toLowerCase())))
+  }
+
   const markBooking = (updated: BookingItem) => {
     setBookings((prev) => {
       const exists = prev.some((entry) => entry.booking_id === updated.booking_id)
@@ -225,6 +254,27 @@ export default function BookingsPage() {
 
   const removeBooking = (bookingId: string) => {
     setBookings((prev) => prev.filter((entry) => entry.booking_id !== bookingId))
+  }
+
+  const refreshBookings = async (): Promise<BookingItem[]> => {
+    if (!me) return bookings ?? []
+    const res = await fetch("/api/bookings?include_invites=true", {
+      cache: "no-store",
+      credentials: "include",
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      throw new Error(body?.detail || "Buchungen konnten nicht aktualisiert werden.")
+    }
+    const data = await res.json()
+    const filtered = (data?.bookings ?? []).filter((b: BookingItem) => {
+      const isOwner = b.owner_id === me.id
+      if (isOwner) return true
+      if (!b.participant_status) return false
+      return ["accepted", "pending"].includes(b.participant_status)
+    })
+    setBookings(filtered)
+    return filtered
   }
 
   const openDetails = async (booking: BookingItem, enableEdit = false) => {
@@ -346,10 +396,20 @@ export default function BookingsPage() {
           window.dispatchEvent(
             new CustomEvent("planner:series-removed", { detail: { recurrenceId } }),
           )
+          // auch andere Views aktualisieren
+          window.dispatchEvent(new CustomEvent("booking:data-changed"))
         }
         toast({ title: "Serie storniert" })
       } else {
         markBooking(body)
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("planner:booking-removed", {
+              detail: { bookingId: booking.booking_id, recurrenceId: booking.recurrence_id || null },
+            }),
+          )
+          window.dispatchEvent(new CustomEvent("booking:data-changed"))
+        }
         toast({ title: "Buchung storniert" })
       }
     } catch (err) {
@@ -362,19 +422,25 @@ export default function BookingsPage() {
 
   const handleLeaveBooking = async (booking: BookingItem) => {
     if (!confirmLeave) {
+      setLeaveLoading(null)
       setConfirmLeave({ booking, series: false })
       return
     }
     setConfirmLeave(null)
     setLeaveLoading(booking.booking_id)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
     try {
       const response = await fetch(`/api/bookings/${booking.booking_id}/leave`, {
         method: "POST",
         credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
-        throw new Error(body?.detail || "Die Einladung konnte nicht storniert werden.")
+        const detail = body?.detail || `Status ${response.status}`
+        throw new Error(detail)
       }
       removeBooking(booking.booking_id)
       if (typeof window !== "undefined") {
@@ -386,15 +452,25 @@ export default function BookingsPage() {
       }
       toast({ title: "Teilnahme beendet", description: "Du nimmst nicht mehr an dieser Buchung teil." })
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Die Einladung konnte nicht storniert werden."
+      const message =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "Zeitüberschreitung beim Stornieren."
+          : err instanceof Error
+            ? err.message
+            : "Die Einladung konnte nicht storniert werden."
       toast({ title: "Fehler", description: message, variant: "destructive" })
+      setDetailOpen(false)
+      setDetailBooking(null)
     } finally {
+      clearTimeout(timeout)
       setLeaveLoading(null)
     }
   }
 
   const handleLeaveSeries = async (booking: BookingItem) => {
     if (!confirmLeave) {
+      setLeaveSeriesLoading(null)
+      setLeaveLoading(null)
       setConfirmLeave({ booking, series: true })
       return
     }
@@ -432,11 +508,151 @@ export default function BookingsPage() {
     setLeaveSeriesLoading(null)
   }
 
+  const handleAddInvites = async (
+    booking: BookingItem,
+    textOverride?: string,
+    applySeriesOverride?: boolean,
+  ) => {
+    const textToUse = typeof textOverride === "string" ? textOverride : inviteText
+    const applySeriesFlag =
+      typeof applySeriesOverride === "boolean" ? applySeriesOverride : inviteApplySeries
+    const emails = extractEmails(textToUse)
+    if (!emails.length) {
+      toast({ title: "Hinweis", description: "Bitte mindestens eine gültige E-Mail einfügen." })
+      return
+    }
+    setInviteLoading(true)
+    try {
+      const response = await fetch(`/api/bookings/${booking.booking_id}/invites`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          invites: emails.map((email) => ({ email })),
+          apply_to_series: applySeriesFlag,
+        }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(body?.detail || "Einladungen konnten nicht hinzugefügt werden.")
+      }
+      const updatedBookings: BookingItem[] = body?.bookings ?? []
+      if (updatedBookings.length) {
+        setBookings((prev) => {
+          const next = prev.map((b) => {
+            const replacement = updatedBookings.find((u) => u.booking_id === b.booking_id)
+            return replacement || b
+          })
+          // falls neue Buchungen zurückkommen (sollte nicht), anhängen
+          updatedBookings.forEach((u) => {
+            if (!next.find((b) => b.booking_id === u.booking_id)) next.push(u)
+          })
+          return next
+        })
+        setDetailBooking((prev) => {
+          if (!prev) return prev
+          const replacement = updatedBookings.find((u) => u.booking_id === prev.booking_id)
+          return replacement || prev
+        })
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("booking:data-changed"))
+        }
+      }
+      const skippedList: string[] = body?.skipped_invites ?? []
+      const failures: any[] = body?.failures ?? []
+      const failureCount = failures.length
+      toast({
+        title: "Einladungen hinzugefügt",
+        description:
+          failureCount || skippedList.length
+            ? `Hinzugefügt: ${updatedBookings.length}. Übersprungen: ${skippedList.length + failureCount}.`
+            : "Alle Einladungen wurden übernommen.",
+      })
+      setInviteText("")
+      setInviteApplySeries(false)
+      if (inviteModal && inviteModal.booking.booking_id === booking.booking_id) {
+        setInviteModal(null)
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Einladungen konnten nicht hinzugefügt werden."
+      toast({ title: "Fehler", description: message, variant: "destructive" })
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  const findPendingInvite = (booking: BookingItem) => {
+    if (!me) return null
+    const normalized = me.email.trim().toLowerCase()
+    return (
+      booking.invites?.find(
+        (inv) => inv.invitee_email.toLowerCase() === normalized && inv.status === "pending",
+      ) || null
+    )
+  }
+
+  const handleAcceptInvite = async (booking: BookingItem) => {
+    const invite = findPendingInvite(booking)
+    if (!invite) {
+      toast({
+        title: "Keine offene Einladung",
+        description: "Für diese Buchung liegt keine offene Einladung vor.",
+        variant: "destructive",
+      })
+      return
+    }
+    setAcceptLoading(booking.booking_id)
+    try {
+      const response = await fetch(`/api/bookings/invites/${invite.invite_code}/accept`, {
+        method: "POST",
+        credentials: "include",
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(body?.detail || "Einladung konnte nicht angenommen werden.")
+      }
+      const updated = await refreshBookings()
+      const replacement = updated.find((b) => b.booking_id === booking.booking_id) || null
+      if (replacement?.status === "cancelled") {
+        // Organizer hat storniert – Buchung aus der Ansicht entfernen
+        removeBooking(booking.booking_id)
+        setDetailBooking(null)
+        setDetailOpen(false)
+        toast({
+          title: "Bereits storniert",
+          description: "Der Termin wurde vom Organisator storniert.",
+        })
+        setAcceptLoading(null)
+        return
+      }
+      if (replacement) {
+        setDetailBooking(replacement)
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("booking:data-changed"))
+      }
+      toast({
+        title: booking.recurrence_id ? "Serie angenommen" : "Einladung angenommen",
+        description: booking.recurrence_id
+          ? "Alle Termine der Serie wurden bestätigt."
+          : "Der Termin wurde bestätigt.",
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Einladung konnte nicht angenommen werden."
+      toast({ title: "Fehler", description: message, variant: "destructive" })
+    } finally {
+      setAcceptLoading(null)
+    }
+  }
+
   const closeDetail = () => {
     setDetailOpen(false)
     setDetailBooking(null)
     setEditMode(false)
     setEditForm(null)
+    setInviteText("")
+    setInviteApplySeries(false)
+    setShowInviteList(false)
   }
 
   const renderStatusBadge = (booking: BookingItem) => {
@@ -534,8 +750,32 @@ export default function BookingsPage() {
                 <Button size="sm" variant="outline" onClick={() => openDetails(primary)}>
                   Details
                 </Button>
+                {!isOwner && primary.participant_status === "pending" && (
+                  <Button
+                    size="sm"
+                    className="bg-green-600 text-white hover:bg-green-700"
+                    onClick={() => handleAcceptInvite(primary)}
+                    disabled={acceptLoading === primary.booking_id}
+                  >
+                    {acceptLoading === primary.booking_id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Serie annehmen"
+                    )}
+                  </Button>
+                )}
                 {isOwner && (
-                  <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled>
+                  <Button
+                    size="sm"
+                    className="bg-blue-600 text-white hover:bg-blue-700"
+                    onClick={() =>
+                      setInviteModal({
+                        booking: primary,
+                        text: "",
+                        applySeries: Boolean(primary.recurrence_id),
+                      })
+                    }
+                  >
                     Teilnehmer einladen
                   </Button>
                 )}
@@ -681,11 +921,34 @@ export default function BookingsPage() {
                 <Button size="sm" variant="outline" onClick={() => openDetails(booking)}>
                   Details
                 </Button>
-                <Button size="sm" variant="outline" disabled>
-                  QR-Code anzeigen
-                </Button>
+                {!isOwner && booking.participant_status === "pending" && (
+                  <Button
+                    size="sm"
+                    className="bg-green-600 text-white hover:bg-green-700"
+                    onClick={() => handleAcceptInvite(booking)}
+                    disabled={acceptLoading === booking.booking_id}
+                  >
+                    {acceptLoading === booking.booking_id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : booking.recurrence_id ? (
+                      "Serie annehmen"
+                    ) : (
+                      "Annehmen"
+                    )}
+                  </Button>
+                )}
                 {isOwner && (
-                  <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled>
+                  <Button
+                    size="sm"
+                    className="bg-blue-600 text-white hover:bg-blue-700"
+                    onClick={() =>
+                      setInviteModal({
+                        booking,
+                        text: "",
+                        applySeries: Boolean(booking.recurrence_id),
+                      })
+                    }
+                  >
                     Teilnehmer einladen
                   </Button>
                 )}
@@ -801,51 +1064,146 @@ export default function BookingsPage() {
             <>
               <DialogHeader>
                 <DialogTitle>{detailBooking.purpose}</DialogTitle>
-                <DialogDescription>
-                  Raum {detailBooking.room.code} · {formatDate(detailBooking.start_time)} ·{" "}
-                  {formatTimeRange(detailBooking.start_time, detailBooking.end_time)}
-                </DialogDescription>
+                <DialogDescription>Raum {detailBooking.room.code}</DialogDescription>
               </DialogHeader>
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="text-green-800 border-green-200 bg-green-50">
+                    {INVITE_STATUS_LABELS[detailBooking.status]?.label ?? detailBooking.status}
+                  </Badge>
+                  <Badge variant="outline" className="text-purple-800 border-purple-200 bg-purple-50 capitalize">
+                    {detailBooking.group_type}
+                  </Badge>
+                  {detailBooking.recurrence_id && (
+                    <Badge variant="outline" className="text-blue-800 border-blue-200 bg-blue-50">
+                      Serienbuchung
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Datum</span>
+                    <span className="font-semibold">{formatDate(detailBooking.start_time)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Organisator</span>
+                    <span className="font-semibold">{detailBooking.owner_name || "Unbekannt"}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Zeitraum</span>
+                    <span className="font-semibold">
+                      {formatTimeRange(detailBooking.start_time, detailBooking.end_time)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Kapazität</span>
+                    <span className="font-semibold">
+                      {detailBooking.confirmed_participants}/{detailBooking.max_participants} bestätigt
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Raum</span>
+                    <Link
+                      href={`/rooms/${detailBooking.room.code}`}
+                      className="font-semibold text-blue-700 underline"
+                    >
+                      {detailBooking.room.code} (Gebäude {detailBooking.room.building_code}, {detailBooking.room.floor}. Etage)
+                    </Link>
+                  </div>
+                  {detailBooking.recurrence_id && (
+                    <div className="flex items-center justify-between text-sm text-blue-800">
+                      <span>Serienbuchung bis</span>
+                      <span className="font-semibold">
+                        {detailBooking.recurrence_end
+                          ? new Date(detailBooking.recurrence_end).toLocaleDateString("de-DE")
+                          : "Ende nicht definiert"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {detailBooking.description && (
-                  <p className="text-sm text-muted-foreground">{detailBooking.description}</p>
-                )}
-                <div className="text-sm text-muted-foreground">
-                  Organisator:{" "}
-                  <span className="font-semibold">{detailBooking.owner_name || "Unbekannt"}</span>
-                </div>
-                {detailBooking.recurrence_id && (
-                  <div className="rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                    Regelmäßige Buchung bis{" "}
-                    {detailBooking.recurrence_end
-                      ? new Date(detailBooking.recurrence_end).toLocaleDateString("de-DE")
-                      : "Ende nicht definiert"}
-                    . Einladungen gelten für die gesamte Serie.
+                  <div className="rounded-lg border bg-muted/10 p-3 text-sm">
+                    <p className="text-muted-foreground mb-1">Beschreibung</p>
+                    <p>{detailBooking.description}</p>
                   </div>
                 )}
-                <div className="text-sm text-muted-foreground">
-                  {detailBooking.confirmed_participants}/{detailBooking.max_participants} bestätigt · Gebäude{" "}
-                  {detailBooking.room.building_code}, {detailBooking.room.floor}. Etage
-                </div>
+
                 <div>
-                  <h3 className="font-medium mb-2">Teilnehmer</h3>
-                  <div className="space-y-2 text-sm">
-                    {detailBooking.invites.map((invite) => (
-                      <div key={invite.invite_id} className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">{invite.invitee_name || invite.invitee_email}</p>
-                          <p className="text-muted-foreground text-xs">{invite.invitee_email}</p>
-                          {invite.recurring_note && (
-                            <p className="text-[11px] text-blue-700">{invite.recurring_note}</p>
-                          )}
-                        </div>
-                        <Badge className={(INVITE_STATUS_LABELS[invite.status] || { color: "bg-gray-100 text-gray-700" }).color}>
-                          {INVITE_STATUS_LABELS[invite.status]?.label ?? invite.status}
-                        </Badge>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-medium">Teilnehmer</h3>
+                    {detailBooking.invites.length > 0 ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-xs"
+                        onClick={() => setShowInviteList((prev) => !prev)}
+                      >
+                        {showInviteList ? "Liste verbergen" : "Liste anzeigen"}
+                      </Button>
+                    ) : null}
                   </div>
+                  {showInviteList && (
+                    <div className="space-y-2 text-sm max-h-56 overflow-y-auto rounded-md border p-2">
+                      {detailBooking.invites.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Keine Einladungen vorhanden.</p>
+                      ) : (
+                        detailBooking.invites.map((invite) => (
+                          <div key={invite.invite_id} className="flex items-center justify-between">
+                            <div>
+                              <p className="font-medium">
+                                {invite.invitee_name ? `${invite.invitee_name} (${invite.invitee_email})` : invite.invitee_email}
+                              </p>
+                            </div>
+                            <Badge className={(INVITE_STATUS_LABELS[invite.status] || { color: "bg-gray-100 text-gray-700" }).color}>
+                              {INVITE_STATUS_LABELS[invite.status]?.label ?? invite.status}
+                            </Badge>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                  {detailBooking.invites.length === 0 && !showInviteList && (
+                    <p className="text-xs text-muted-foreground">Keine Einladungen vorhanden.</p>
+                  )}
                 </div>
+                {canEditBooking(detailBooking) && (
+                  <div className="space-y-2">
+                    <Label>Weitere Teilnehmer einladen</Label>
+                    <p className="text-xs text-muted-foreground">
+                      E-Mails aus einer Excel-Spalte einfügen (eine Adresse pro Zeile)
+                    </p>
+                    <Textarea
+                      placeholder={`z. B.:
+                      max@stud.hs-bochum.de
+                      lisa@stud.hs-bochum.de
+                      ...`}
+                      value={inviteText}
+                      onChange={(e) => setInviteText(e.target.value)}
+                      rows={4}
+                      className="placeholder:whitespace-pre-line"
+                    />
+                    {detailBooking.recurrence_id ? (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={inviteApplySeries}
+                          onChange={(e) => setInviteApplySeries(e.target.checked)}
+                        />
+                        Für gesamte Serie einladen
+                      </label>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      type="button"
+                      onClick={() => handleAddInvites(detailBooking)}
+                      disabled={inviteLoading}
+                    >
+                      {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Einladungen senden"}
+                    </Button>
+                  </div>
+                )}
                 {canEditBooking(detailBooking) && (
                   <div className="space-y-3">
                     {!editMode ? (
@@ -951,6 +1309,19 @@ export default function BookingsPage() {
                     ) : null}
                     {detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
                       <div className="flex flex-wrap gap-2">
+                        {detailBooking.participant_status === "pending" && detailBooking.owner_id !== me?.id && (
+                          <Button
+                            className="bg-green-600 text-white hover:bg-green-700"
+                            onClick={() => handleAcceptInvite(detailBooking)}
+                            disabled={acceptLoading === detailBooking.booking_id}
+                          >
+                            {acceptLoading === detailBooking.booking_id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              "Serie annehmen"
+                            )}
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
                           onClick={() => handleLeaveBooking(detailBooking)}
@@ -977,6 +1348,19 @@ export default function BookingsPage() {
                     )}
                     {!detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
                       <div className="flex flex-wrap gap-2">
+                        {detailBooking.participant_status === "pending" && detailBooking.owner_id !== me?.id && (
+                          <Button
+                            className="bg-green-600 text-white hover:bg-green-700"
+                            onClick={() => handleAcceptInvite(detailBooking)}
+                            disabled={acceptLoading === detailBooking.booking_id}
+                          >
+                            {acceptLoading === detailBooking.booking_id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              "Einladung annehmen"
+                            )}
+                          </Button>
+                        )}
                         <Button
                           variant="destructive"
                           onClick={() => handleLeaveBooking(detailBooking)}
@@ -1033,6 +1417,50 @@ export default function BookingsPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!inviteModal} onOpenChange={(open) => !open && setInviteModal(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Teilnehmer einladen</DialogTitle>
+            <DialogDescription>E-Mail-Adressen einfügen (eine pro Zeile oder aus Excel-Spalte kopieren).</DialogDescription>
+          </DialogHeader>
+          {inviteModal && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Raum {inviteModal.booking.room.code} · {formatDate(inviteModal.booking.start_time)}{" "}
+                {formatTimeRange(inviteModal.booking.start_time, inviteModal.booking.end_time)}
+              </p>
+              <Textarea
+                rows={4}
+                value={inviteModal.text}
+                onChange={(e) =>
+                  setInviteModal((prev) => (prev ? { ...prev, text: e.target.value } : prev))
+                }
+                placeholder="z.b. max@stud.hs-bochum.de&#10;leo@hs-bochum.de"
+              />
+              {inviteModal.booking.recurrence_id ? (
+                <div className="rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                  Serienbuchung: Einladungen werden auf alle Termine der Serie angewendet.
+                </div>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setInviteModal(null)} disabled={inviteLoading}>
+                  Abbrechen
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    handleAddInvites(inviteModal.booking, inviteModal.text, inviteModal.applySeries)
+                  }
+                  disabled={inviteLoading}
+                >
+                  {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Einladungen senden"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!confirmLeave} onOpenChange={(open) => !open && setConfirmLeave(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1044,7 +1472,11 @@ export default function BookingsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setConfirmLeave(null)} disabled={leaveLoading || leaveSeriesLoading}>
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmLeave(null)}
+              disabled={Boolean(leaveLoading) || Boolean(leaveSeriesLoading)}
+            >
               Abbrechen
             </Button>
             {confirmLeave ? (
@@ -1055,10 +1487,14 @@ export default function BookingsPage() {
                 }
                 disabled={
                   leaveLoading === confirmLeave.booking.booking_id ||
-                  leaveSeriesLoading === confirmLeave.booking.recurrence_id
+                  (confirmLeave.booking.recurrence_id
+                    ? leaveSeriesLoading === confirmLeave.booking.recurrence_id
+                    : false)
                 }
               >
-                {leaveLoading === confirmLeave.booking.booking_id || leaveSeriesLoading === confirmLeave.booking.recurrence_id ? (
+                {leaveLoading === confirmLeave.booking.booking_id ||
+                (confirmLeave.booking.recurrence_id &&
+                  leaveSeriesLoading === confirmLeave.booking.recurrence_id) ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : confirmLeave.series ? (
                   "Serie stornieren"

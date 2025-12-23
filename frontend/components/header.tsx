@@ -162,6 +162,9 @@ export default function Header() {
             ? "Der Raum erscheint jetzt in deinen Buchungen."
             : "Die Einladung wurde erfolgreich abgelehnt.",
       })
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("booking:data-changed"))
+      }
       setInviteError(null)
     } catch (error) {
       const message = error instanceof Error ? error.message : "Die Einladung konnte nicht aktualisiert werden."
