@@ -36,6 +36,7 @@ type StudyBooking = {
   max_participants: number
   status: string
   owner_name: string | null
+  owner_id: number
   participant_status?: string | null
   recurrence_id?: string | null
   recurrence_end?: string | null
@@ -67,6 +68,7 @@ export default function StudyGroupsPage() {
   const [acceptingId, setAcceptingId] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [meEmail, setMeEmail] = useState<string>("")
+  const [meId, setMeId] = useState<number | null>(null)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export default function StudyGroupsPage() {
         if (res.ok) {
           const data = await res.json().catch(() => null)
           if (data?.email) setMeEmail(String(data.email).toLowerCase())
+          if (data?.id) setMeId(Number(data.id))
         }
       } catch {
         /* ignore */
@@ -179,6 +182,10 @@ export default function StudyGroupsPage() {
   }
 
   const handleJoin = async (booking: StudyBooking) => {
+    if (meId && booking.owner_id === meId) {
+      toast({ title: "Organisator", description: "Du bist Organisator dieser Lerngruppe.", variant: "destructive" })
+      return
+    }
     if (booking.participant_status === "accepted") {
       toast({ title: "Bereits beigetreten", description: "Du nimmst bereits an dieser Lerngruppe teil." })
       return
@@ -338,7 +345,8 @@ export default function StudyGroupsPage() {
                   disabled={
                     joiningId === group.bookings[0].booking_id ||
                     acceptingId === group.bookings[0].booking_id ||
-                    groupStatus === "accepted"
+                    groupStatus === "accepted" ||
+                    (meId !== null && group.bookings[0].owner_id === meId)
                   }
                 >
                   {joiningId === group.bookings[0].booking_id ? (
