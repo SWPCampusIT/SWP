@@ -15,7 +15,8 @@ Achtet darauf das ihr euch abmeldet wenn ihr das Script beendet, da der User wom
 - Docker Desktop starten und warten, bis der Daemon läuft, sonst können die Skripte keinen Container anlegen.
 - `.\scripts\start-dev.ps1` ausführen 
 
-- Zum Beenden **immer** `.\scripts\stop-dev.ps1` verwenden. Dadurch werden Backend-/Frontend-Terminals geschlossen, der Docker-Container gestoppt und – wichtig – der aktuelle Datenbankstand in `backend/SQL/db_seed_data.sql` geschrieben. Nur so bleibt dein lokales Seed-File aktuell.
+- Zum Beenden `.\scripts\stop-dev.ps1` verwenden. Dadurch werden Backend-/Frontend-Terminals geschlossen, der Docker-Container gestoppt und – wichtig – der aktuelle Datenbankstand in `backend/SQL/db_seed_data.sql` geschrieben. Nur so bleibt dein lokales Seed-File aktuell.
+- Falls in der DB ***NICHTS*** gespeichert werden soll, einfach `.\scripts\kill-dev.ps1` ausführen.
 
 ## Datenbank
 
