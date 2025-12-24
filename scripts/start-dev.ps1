@@ -118,7 +118,7 @@ function Launch-InTerminal {
     $terminal = Get-TerminalExecutable
     $escapedDir = $WorkingDirectory.Replace('"','`"')
     $fullCommand = "`$host.UI.RawUI.WindowTitle = '$Title'; Set-Location -LiteralPath `"$escapedDir`"; $Command"
-    $process = Start-Process -FilePath $terminal -ArgumentList @('-NoLogo','-Command', $fullCommand) -PassThru
+    $process = Start-Process -FilePath $terminal -ArgumentList @('-NoLogo','-NoExit','-Command', $fullCommand) -PassThru
     $TerminalProcesses += $process.Id
     if (-not (Test-Path $TerminalPidFile)) {
         New-Item -ItemType File -Path $TerminalPidFile -Force | Out-Null
@@ -136,6 +136,19 @@ function Wait-ForTerminals {
             # ignore
         }
     }
+}
+
+function Get-NpmExecutable {
+    $cmd = Get-Command 'npm.cmd' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $cmd = Get-Command 'npm' -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $ext = [System.IO.Path]::GetExtension($cmd.Source)
+        if (-not $ext -or $ext.ToLowerInvariant() -ne '.ps1') {
+            return $cmd.Source
+        }
+    }
+    return $null
 }
 
 function Start-LocalDatabase {
@@ -166,6 +179,23 @@ function Test-Truthy {
     }
 }
 
+function Ensure-DockerImage {
+    param([string]$Image)
+    try {
+        docker image inspect $Image *> $null
+        return $true
+    } catch {
+        Write-Info "Docker-Image $Image nicht lokal vorhanden - lade herunter..."
+        try {
+            docker pull $Image | Out-Null
+            return $true
+        } catch {
+            Write-Warn "Docker-Image $Image konnte nicht geladen werden: $($_.Exception.Message)"
+            return $false
+        }
+    }
+}
+
 function Start-DbViewer {
     if (-not (Test-Truthy -Value $DbViewerEnabled)) {
         Write-Info "DB-Viewer deaktiviert (DB_VIEWER_ENABLED=$DbViewerEnabled)."
@@ -177,11 +207,16 @@ function Start-DbViewer {
     $normalized = $LocalDatabaseUrl.Replace('postgresql://','postgres://')
     $normalized = ($normalized -split '\?')[0]
     $normalized = $normalized.Replace('localhost','host.docker.internal')
-    $normalized = "$normalized?sslmode=disable"
+    $normalized = "${normalized}?sslmode=disable"
 
     $existing = docker ps --format '{{.Names}}' 2>$null | Where-Object { $_ -eq $DbViewerContainer }
     if ($existing) {
         Write-Info "DB-Viewer ($DbViewerContainer) läuft bereits: http://localhost:$DbViewerPort"
+        return
+    }
+
+    if (-not (Ensure-DockerImage -Image $DbViewerImage)) {
+        Write-Warn "DB-Viewer wird uebersprungen."
         return
     }
 
@@ -197,6 +232,10 @@ function Start-DbViewer {
 Ensure-PathExists -Path $BackendPath -Description 'Backend-Verzeichnis'
 Ensure-PathExists -Path $FrontendPath -Description 'Frontend-Verzeichnis'
 Ensure-Command -CommandName 'npm' -Message 'npm wurde nicht gefunden. Bitte Node.js inkl. npm installieren.'
+$NpmExecutable = Get-NpmExecutable
+if (-not $NpmExecutable) {
+    Fail "npm konnte nicht gefunden werden (npm.cmd nicht vorhanden?). Bitte Node.js inkl. npm installieren."
+}
 
 New-Item -Path $TerminalPidFile -ItemType File -Force | Out-Null
 Clear-Content -Path $TerminalPidFile
@@ -243,7 +282,7 @@ if (-not $SkipInstall) {
         Write-Info "Installiere Node-Abhaengigkeiten (npm install)..."
         Push-Location $FrontendPath
         try {
-            npm install
+            & "$NpmExecutable" install
             if ($LASTEXITCODE -ne 0) { Fail "npm install ist fehlgeschlagen." }
         } finally {
             Pop-Location
@@ -265,7 +304,11 @@ function Ensure-Mailpit {
         Remove-Item $MailpitArchive -ErrorAction SilentlyContinue
         $found = Get-ChildItem -Path $MailpitDir -Recurse -Filter 'mailpit.exe' | Select-Object -First 1
         if ($found) {
-            Copy-Item $found.FullName $MailpitBin -Force
+            $sourcePath = [System.IO.Path]::GetFullPath($found.FullName)
+            $targetPath = [System.IO.Path]::GetFullPath($MailpitBin)
+            if ($sourcePath -ne $targetPath) {
+                Copy-Item $sourcePath $targetPath -Force
+            }
         }
         if (-not (Test-Path $MailpitBin)) {
             Write-Warn "Mailpit konnte nicht extrahiert werden. Bitte manuell installieren."
@@ -285,7 +328,7 @@ $backendCommand = "& `"$PythonExe`" -m uvicorn backend.app.main:app --reload --p
 Launch-InTerminal -Title 'Backend' -Command $backendCommand -WorkingDirectory $RepoRoot | Out-Null
 
 Write-Info "Starte Frontend (npm run dev)..."
-$frontendCommand = "npm run dev"
+$frontendCommand = "& '$NpmExecutable' run dev"
 Launch-InTerminal -Title 'Frontend' -Command $frontendCommand -WorkingDirectory $FrontendPath | Out-Null
 
 Write-Info "Backend und Frontend laufen nun in separaten Terminalfenstern (falls verfuegbar)."
