@@ -24,6 +24,7 @@ from backend.app.models import (
     RoomOut,
     BookingInviteAddRequest,
     AddInvitesResult,
+    JoinBookingsResponse,
 )
 from backend.app.auth.router import require_session
 from backend.app.constants import (
@@ -553,11 +554,6 @@ def create_booking(
             status.HTTP_400_BAD_REQUEST,
             "Studierende dürfen keine Kursveranstaltungen buchen.",
         )
-    if payload.recurring and payload.group_type == "public":
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "Regelmäßige Buchungen sind für öffentliche Lerngruppen nicht erlaubt.",
-        )
     if payload.recurring and not (RECURRING_PRIVILEGED_ROLES & roles):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur berechtigte Rollen dürfen Wiederholungen anlegen.")
 
@@ -681,6 +677,10 @@ def list_bookings(
         default=True,
         description="Zeigt neben eigenen Buchungen auch Einladungen an.",
     ),
+    public_only: bool = Query(
+        default=False,
+        description="Nur öffentliche Lerngruppen laden (ohne Besitzer-Filter).",
+    ),
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
@@ -692,7 +692,9 @@ def list_bookings(
         .options(joinedload(RoomBooking.room), selectinload(RoomBooking.invites), joinedload(RoomBooking.user))
     )
 
-    if not _can_view_all(user):
+    if public_only:
+        query = query.filter(RoomBooking.group_type == "public")
+    elif not _can_view_all(user):
         query = query.filter(RoomBooking.user_id == user.id)
 
     if room_code:
@@ -705,7 +707,7 @@ def list_bookings(
     for entry in query.order_by(RoomBooking.start_time.asc()).all():
         booking_map[entry.booking_id] = _booking_to_response(entry)
 
-    if include_invites:
+    if include_invites and not public_only:
         invite_query = (
             db.query(RoomBookingInvite)
             .join(RoomBooking)
@@ -731,6 +733,34 @@ def list_bookings(
                 continue
             participant_state = invite.status
             booking_map[booking.booking_id] = _booking_to_response(booking, participant_status=participant_state)
+
+    # Nur künftige öffentliche Lerngruppen, falls public_only aktiviert ist
+    if public_only:
+        now_local = datetime.now(tz=LOCAL_TZ)
+        booking_map = {
+            k: v
+            for k, v in booking_map.items()
+            if v.group_type == "public"
+            and v.status not in CANCELLED_BOOKING_STATES
+            and _to_local_timezone(v.end_time) > now_local
+        }
+        # Teilnehmerstatus für den Aufrufer ergänzen (pending/accepted)
+        if booking_map:
+            invite_states = (
+                db.query(RoomBookingInvite)
+                .join(RoomBooking)
+                .filter(RoomBookingInvite.invitee_email == normalized_email)
+                .filter(RoomBookingInvite.status.in_(
+                    [BOOKING_INVITE_STATUSES["pending"], BOOKING_INVITE_STATUSES["accepted"]]
+                ))
+                .filter(RoomBooking.booking_id.in_(booking_map.keys()))
+                .all()
+            )
+            for inv in invite_states:
+                if inv.booking_id in booking_map:
+                    dto = booking_map[inv.booking_id]
+                    dto.participant_status = inv.status
+                    booking_map[inv.booking_id] = dto
 
     sorted_bookings = sorted(booking_map.values(), key=lambda entry: entry.start_time)
     return RoomBookingListResponse(bookings=sorted_bookings)
@@ -772,7 +802,7 @@ def list_invites_for_user(
 def get_invite(invite_code: UUID, db: Session = Depends(get_session)):
     invite = _get_invite_by_code(db, invite_code)
     if not invite:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden oder ist bereits storniert.")
     return BookingInviteDetailResponse(invite=_invite_to_summary(invite))
 
 
@@ -791,6 +821,7 @@ def accept_invite(
 
     target_email = _normalize_email(user.email)
     series_invites = [invite]
+    now_local = datetime.now(tz=LOCAL_TZ)
     if invite.booking.recurrence_id:
         series_invites = (
             db.query(RoomBookingInvite)
@@ -804,6 +835,10 @@ def accept_invite(
 
     for inv in series_invites:
         booking = inv.booking
+        # Vergangene Termine nicht mehr annehmen, stattdessen als storniert markieren
+        if _to_local_timezone(booking.end_time) <= now_local:
+            inv.status = BOOKING_INVITE_STATUSES["cancelled"]
+            continue
         if booking.status in CANCELLED_BOOKING_STATES:
             inv.status = BOOKING_INVITE_STATUSES["cancelled"]
             continue
@@ -877,7 +912,8 @@ def add_invites_to_booking(
     if booking.status in CANCELLED_BOOKING_STATES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Buchung ist bereits storniert.")
     now_local = datetime.now(tz=LOCAL_TZ)
-    if booking.end_time <= now_local:
+    # Einzeltermine in der Vergangenheit dürfen nicht mehr geändert werden.
+    if booking.end_time <= now_local and not (payload.apply_to_series and booking.recurrence_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen können nicht mehr geändert werden.")
     if not payload.invites:
         return AddInvitesResult(bookings=[_booking_to_response(booking)], failures=[], skipped_invites=[])
@@ -928,6 +964,10 @@ def add_invites_to_booking(
         target.updated_at = datetime.now(tz=LOCAL_TZ)
         return True, new_invites
 
+    # Serien zwingend nur komplett behandeln
+    if booking.recurrence_id and not payload.apply_to_series:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Einladungen für Serien bitte auf alle Termine anwenden.")
+
     updated_bookings: list[RoomBooking] = []
     failures: list[RecurringBookingFailure] = []
     if payload.apply_to_series and booking.recurrence_id:
@@ -939,6 +979,9 @@ def add_invites_to_booking(
             .all()
         )
         for sibling in siblings:
+            # Vergangene Termine überspringen
+            if sibling.end_time <= now_local:
+                continue
             ok, _ = _add_invites_to_booking(sibling)
             if ok:
                 updated_bookings.append(sibling)
@@ -962,7 +1005,7 @@ def add_invites_to_booking(
         updated_bookings.append(booking)
 
     if not updated_bookings:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Einladungen hinzugefügt.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine künftigen Termine zum Einladen gefunden.")
 
     db.commit()
     for b in updated_bookings:
@@ -1119,7 +1162,14 @@ def leave_booking(
     if not booking:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
 
-    invite = next((entry for entry in booking.invites if entry.invitee_email == normalized_email), None)
+    invite = next(
+        (
+            entry
+            for entry in booking.invites
+            if entry.invitee_email == normalized_email and entry.status != BOOKING_INVITE_STATUSES["cancelled"]
+        ),
+        None,
+    )
     if not invite:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Einladung wurde nicht gefunden.")
 
@@ -1134,3 +1184,105 @@ def leave_booking(
     booking.updated_at = datetime.now(tz=LOCAL_TZ)
     db.commit()
     return {"success": True}
+
+
+@router.post("/{booking_id}/join", response_model=JoinBookingsResponse)
+def join_public_booking(
+    booking_id: UUID,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    roles = _user_roles(user)
+    normalized_email = _normalize_email(user.email)
+    booking = (
+        db.query(RoomBooking)
+        .options(selectinload(RoomBooking.invites), joinedload(RoomBooking.room), joinedload(RoomBooking.user))
+        .filter(RoomBooking.booking_id == booking_id)
+        .first()
+    )
+    if not booking:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+    if booking.group_type != "public":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Beitritt ist nur für Lerngruppen möglich.")
+    if booking.user_id == user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Du bist Organisator dieser Lerngruppe.")
+    if booking.status in CANCELLED_BOOKING_STATES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Diese Lerngruppe ist nicht mehr aktiv.")
+
+    now_local = datetime.now(tz=LOCAL_TZ)
+
+    # Bereits beigetreten? Dann klarer Fehler
+    accepted_filter = (
+        db.query(RoomBookingInvite)
+        .join(RoomBooking)
+        .filter(RoomBookingInvite.invitee_email == normalized_email)
+        .filter(RoomBookingInvite.status == BOOKING_INVITE_STATUSES["accepted"])
+    )
+    if booking.recurrence_id:
+        accepted_filter = accepted_filter.filter(RoomBooking.recurrence_id == booking.recurrence_id)
+    else:
+        accepted_filter = accepted_filter.filter(RoomBooking.booking_id == booking.booking_id)
+    if accepted_filter.first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Du bist dieser Lerngruppe bereits beigetreten.")
+
+    # Alle relevanten Termine (für Serien alle aktiven)
+    target_bookings = [booking]
+    if booking.recurrence_id:
+        target_bookings = (
+          db.query(RoomBooking)
+          .options(selectinload(RoomBooking.invites), joinedload(RoomBooking.room), joinedload(RoomBooking.user))
+          .filter(RoomBooking.recurrence_id == booking.recurrence_id)
+          .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+          .all()
+        )
+
+    updated: list[RoomBooking] = []
+    for entry in target_bookings:
+        # Vergangene Termine überspringen
+        if _to_local_timezone(entry.end_time) < now_local:
+            continue
+        # Overlap/Limit nur für Studierende prüfen
+        if "student" in roles:
+            _ensure_no_overlap_for_user_student(db, user, _to_local_timezone(entry.start_time), _to_local_timezone(entry.end_time))
+            _ensure_student_active_booking_limit(db, user)
+
+        # Prüfen, ob bereits eingeladen/teilnehmend
+        existing_invite = next((inv for inv in entry.invites if inv.invitee_email == normalized_email), None)
+        if existing_invite and existing_invite.status == BOOKING_INVITE_STATUSES["accepted"]:
+            updated.append(entry)
+            continue
+
+        # Kapazität prüfen
+        if entry.confirmed_participants >= entry.max_participants:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Kapazität erreicht. Beitritt nicht möglich.")
+
+        if existing_invite:
+            if existing_invite.status == BOOKING_INVITE_STATUSES["pending"]:
+                existing_invite.status = BOOKING_INVITE_STATUSES["accepted"]
+                entry.confirmed_participants += 1
+                entry.updated_at = datetime.now(tz=LOCAL_TZ)
+                updated.append(entry)
+                continue
+            # abgelehnt/storniert -> neue Einladung anlegen
+
+        # Neue Einladung direkt als akzeptiert anlegen
+        new_invite = RoomBookingInvite(
+            invitee_email=normalized_email,
+            invitee_name=None,
+            status=BOOKING_INVITE_STATUSES["accepted"],
+        )
+        entry.invites.append(new_invite)
+        entry.confirmed_participants += 1
+        entry.updated_at = datetime.now(tz=LOCAL_TZ)
+        updated.append(entry)
+
+    if not updated:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine aktiven Termine zum Beitreten gefunden.")
+
+    db.commit()
+    for b in updated:
+        db.refresh(b)
+
+    responses = [_booking_to_response(b, participant_status="accepted") for b in updated]
+    return JoinBookingsResponse(bookings=responses)

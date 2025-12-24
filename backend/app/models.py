@@ -231,6 +231,10 @@ class AddInvitesResult(BaseModel):
     skipped_invites: List[str] = Field(default_factory=list)
 
 
+class JoinBookingsResponse(BaseModel):
+    bookings: List[RoomBookingOut]
+
+
 class RoomBookingUpdate(BaseModel):
     start_time: datetime | None = None
     end_time: datetime | None = None

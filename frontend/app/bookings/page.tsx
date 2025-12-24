@@ -678,6 +678,7 @@ export default function BookingsPage() {
   }
 
   const groupBookings = (items: BookingItem[]): BookingGroup[] => {
+    const nowMs = Date.now()
     const map = new Map<string, BookingGroup>()
     for (const entry of items) {
       const key = entry.recurrence_id || entry.booking_id
@@ -686,12 +687,14 @@ export default function BookingsPage() {
       }
       map.get(key)!.bookings.push(entry)
     }
-    return Array.from(map.values()).map((group) => ({
-      ...group,
-      bookings: group.bookings.sort(
-        (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime(),
-      ),
-    }))
+    return Array.from(map.values())
+      .map((group) => ({
+        ...group,
+        bookings: group.bookings
+          .filter((b) => new Date(b.end_time).getTime() > nowMs)
+          .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()),
+      }))
+      .filter((group) => group.bookings.length > 0)
   }
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
@@ -729,9 +732,11 @@ export default function BookingsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">Serie</Badge>
+                  <Badge className="bg-blue-50 text-blue-700 border-blue-200">Serie</Badge>
                   {renderStatusBadge(primary)}
-                  <Badge variant="outline">{`${primary.confirmed_participants}/${primary.max_participants} bestätigt`}</Badge>
+                  <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                    {`${primary.confirmed_participants}/${primary.max_participants} Teilnehmer`}
+                  </Badge>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -900,9 +905,13 @@ export default function BookingsPage() {
                   </Link>
                 </div>
                 <div className="flex items-center gap-2">
+                  {booking.recurrence_id ? (
+                    <Badge className="bg-blue-50 text-blue-700 border-blue-200">Serie</Badge>
+                  ) : null}
                   {renderStatusBadge(booking)}
-                  {booking.recurrence_id ? <Badge variant="outline">Serie</Badge> : null}
-                  <Badge variant="outline">{`${booking.confirmed_participants}/${booking.max_participants} bestätigt`}</Badge>
+                  <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                    {`${booking.confirmed_participants}/${booking.max_participants} Teilnehmer`}
+                  </Badge>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1168,7 +1177,7 @@ export default function BookingsPage() {
                     <p className="text-xs text-muted-foreground">Keine Einladungen vorhanden.</p>
                   )}
                 </div>
-                {canEditBooking(detailBooking) && (
+                {canEditBooking(detailBooking) && !detailBooking.recurrence_id && (
                   <div className="space-y-2">
                     <Label>Weitere Teilnehmer einladen</Label>
                     <p className="text-xs text-muted-foreground">
@@ -1429,13 +1438,20 @@ export default function BookingsPage() {
                 Raum {inviteModal.booking.room.code} · {formatDate(inviteModal.booking.start_time)}{" "}
                 {formatTimeRange(inviteModal.booking.start_time, inviteModal.booking.end_time)}
               </p>
+              <p className="text-xs text-muted-foreground">
+                E-Mails aus einer Excel-Spalte einfügen (eine Adresse pro Zeile)
+              </p>
               <Textarea
                 rows={4}
                 value={inviteModal.text}
                 onChange={(e) =>
                   setInviteModal((prev) => (prev ? { ...prev, text: e.target.value } : prev))
                 }
-                placeholder="z.b. max@stud.hs-bochum.de&#10;leo@hs-bochum.de"
+                className="placeholder:whitespace-pre-line"
+                placeholder={`z. B.:
+max@stud.hs-bochum.de
+lisa@stud.hs-bochum.de
+...`}
               />
               {inviteModal.booking.recurrence_id ? (
                 <div className="rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800">

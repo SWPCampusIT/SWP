@@ -129,6 +129,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [userRoles, setUserRoles] = useState<string[]>([])
   const [recurring, setRecurring] = useState(false)
   const [recurrenceEnd, setRecurrenceEnd] = useState<Date | undefined>(undefined)
+  const [showErrors, setShowErrors] = useState(false)
   const { toast } = useToast()
   const isPrivileged = useMemo(() => userRoles.some((role) => ["admin", "faculty", "prof"].includes(role)), [userRoles])
 
@@ -362,7 +363,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setShowErrors(false)
     if (!date || !startTime || !endTime || !purpose || !groupType || !maxParticipants) {
+      setShowErrors(true)
       toast({
         title: "Bitte Formular prüfen",
         description: "Alle Pflichtfelder müssen ausgefüllt sein.",
@@ -379,16 +382,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       })
       return
     }
-    if (recurring && groupType === "public") {
-      toast({
-        title: "Nicht erlaubt",
-        description: "Regelmäßige Buchungen sind für öffentliche Lerngruppen nicht möglich.",
-        variant: "destructive",
-      })
-      return
-    }
     if (recurring) {
       if (!recurrenceEnd) {
+        setShowErrors(true)
         toast({
           title: "Enddatum fehlt",
           description: "Bitte wähle ein Enddatum für die Wiederholung.",
@@ -471,6 +467,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       setEndTime("")
       setRecurring(false)
       setRecurrenceEnd(undefined)
+      setShowErrors(false)
     } catch (error) {
       toast({
         title: "Fehler",
@@ -485,7 +482,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
       <div className="space-y-2">
-        <Label htmlFor="date">Datum</Label>
+        <Label htmlFor="date">
+          Datum {showErrors && !date ? <span className="text-red-600">*</span> : null}
+        </Label>
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -504,7 +503,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="start-time">Startzeit</Label>
+          <Label htmlFor="start-time">
+            Startzeit {showErrors && !startTime ? <span className="text-red-600">*</span> : null}
+          </Label>
           <Select value={startTime} onValueChange={setStartTime}>
             <SelectTrigger id="start-time">
               <SelectValue placeholder="Startzeit" />
@@ -520,7 +521,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="end-time">Endzeit</Label>
+          <Label htmlFor="end-time">
+            Endzeit {showErrors && !endTime ? <span className="text-red-600">*</span> : null}
+          </Label>
           <Select value={endTime} onValueChange={setEndTime} disabled={!startTime}>
             <SelectTrigger id="end-time">
               <SelectValue placeholder="Endzeit" />
@@ -551,7 +554,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
             </label>
             {recurring && (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="recurrenceEnd">Enddatum (max. 6 Monate)</Label>
+                <Label htmlFor="recurrenceEnd">
+                  Enddatum (max. 6 Monate) {showErrors && !recurrenceEnd ? <span className="text-red-600">*</span> : null}
+                </Label>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
@@ -573,7 +578,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       )}
 
       <div className="space-y-2">
-        <Label htmlFor="purpose">Verwendungszweck</Label>
+        <Label htmlFor="purpose">
+          Verwendungszweck {showErrors && !purpose ? <span className="text-red-600">*</span> : null}
+        </Label>
         <Input
           id="purpose"
           placeholder="z.B. Elektrotechnik - Probeklausur"
@@ -593,7 +600,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="group-type">Art der Gruppe</Label>
+        <Label htmlFor="group-type">
+          Art der Gruppe {showErrors && !groupType ? <span className="text-red-600">*</span> : null}
+        </Label>
         <Select value={groupType} onValueChange={setGroupType}>
           <SelectTrigger id="group-type">
             <SelectValue placeholder="Wähle eine Option" />
@@ -607,7 +616,9 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="max-participants">Maximale Teilnehmer</Label>
+        <Label htmlFor="max-participants">
+          Maximale Teilnehmer {showErrors && !maxParticipants ? <span className="text-red-600">*</span> : null}
+        </Label>
         <Select value={maxParticipants} onValueChange={setMaxParticipants}>
           <SelectTrigger id="max-participants">
             <SelectValue placeholder="Wähle eine Option" />
