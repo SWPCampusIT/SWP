@@ -124,6 +124,27 @@ export default function WeekPicker({ roomCode, initialStartDateISO, hash, target
     setSelectedValue(nextIso)
   }, [initialStartDateISO])
 
+  // Halte Jahr/Monat mit der ausgewählten Woche synchron (z.B. nach Navigation über Buttons)
+  useEffect(() => {
+    if (!selectedValue) return
+    const parts = selectedValue.split("-").map((p) => Number(p))
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      const [y, m /*1-based*/, d] = parts
+      const selYear = y
+      const selMonth = m - 1
+      const selDay = d
+      // Nur wenn sich Jahr/Monat unterscheiden, anpassen, um Schleifen zu vermeiden
+      if (selYear !== year) {
+        setYear(selYear)
+      }
+      if (selMonth !== month) {
+        setMonth(selMonth)
+      }
+      // Falls ausgewählte Woche aus anderem Monat stammt (z.B. Start Ende Vormonat),
+      // nichts weiter tun – die andere Logik kümmert sich um Wochen-Fallbacks.
+    }
+  }, [selectedValue]) 
+
   const handleChange = (value: string) => {
     if (!value) return
     setSelectedValue(value)

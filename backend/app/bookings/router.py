@@ -1213,11 +1213,14 @@ def join_public_booking(
     now_local = datetime.now(tz=LOCAL_TZ)
 
     # Bereits beigetreten? Dann klarer Fehler
+    now_local = datetime.now(tz=LOCAL_TZ)
     accepted_filter = (
         db.query(RoomBookingInvite)
         .join(RoomBooking)
         .filter(RoomBookingInvite.invitee_email == normalized_email)
         .filter(RoomBookingInvite.status == BOOKING_INVITE_STATUSES["accepted"])
+        .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+        .filter(RoomBooking.end_time > now_local)
     )
     if booking.recurrence_id:
         accepted_filter = accepted_filter.filter(RoomBooking.recurrence_id == booking.recurrence_id)
@@ -1247,7 +1250,7 @@ def join_public_booking(
             _ensure_no_overlap_for_user_student(db, user, _to_local_timezone(entry.start_time), _to_local_timezone(entry.end_time))
             _ensure_student_active_booking_limit(db, user)
 
-        # Prüfen, ob bereits eingeladen/teilnehmend
+        # Prüfen, ob bereits eingeladen/teilnehmend (egal welcher Status)
         existing_invite = next((inv for inv in entry.invites if inv.invitee_email == normalized_email), None)
         if existing_invite and existing_invite.status == BOOKING_INVITE_STATUSES["accepted"]:
             updated.append(entry)
@@ -1258,13 +1261,16 @@ def join_public_booking(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Kapazität erreicht. Beitritt nicht möglich.")
 
         if existing_invite:
-            if existing_invite.status == BOOKING_INVITE_STATUSES["pending"]:
+            # Pending oder cancelled -> reaktivieren
+            if existing_invite.status in (
+                BOOKING_INVITE_STATUSES["pending"],
+                BOOKING_INVITE_STATUSES["cancelled"],
+            ):
                 existing_invite.status = BOOKING_INVITE_STATUSES["accepted"]
                 entry.confirmed_participants += 1
                 entry.updated_at = datetime.now(tz=LOCAL_TZ)
                 updated.append(entry)
                 continue
-            # abgelehnt/storniert -> neue Einladung anlegen
 
         # Neue Einladung direkt als akzeptiert anlegen
         new_invite = RoomBookingInvite(
