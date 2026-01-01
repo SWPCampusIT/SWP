@@ -42,6 +42,10 @@ export default function RoomsPage() {
   const [selectedStatus, setSelectedStatus] = useState("all")
   const [timeStart, setTimeStart] = useState("08:00")
   const [timeEnd, setTimeEnd] = useState("10:00")
+  const [filterBeamer, setFilterBeamer] = useState(false)
+  const [filterHdmi, setFilterHdmi] = useState(false)
+  const [filterHybrid, setFilterHybrid] = useState(false)
+  const [selectedDate, setSelectedDate] = useState("")
 
   useEffect(() => {
     let active = true
@@ -62,6 +66,17 @@ export default function RoomsPage() {
     }
   }, [])
 
+  const filteredRooms = useMemo(() => {
+    return rooms.filter((room) => {
+      if (selectedBuilding !== "all" && room.building_code !== selectedBuilding) return false
+      if (selectedStatus !== "all" && room.status !== selectedStatus) return false
+      if (filterBeamer && !room.has_beamer) return false
+      if (filterHdmi && !room.has_hdmi) return false
+      if (filterHybrid && !room.has_hybrid) return false
+      return true
+    })
+  }, [rooms, selectedBuilding, selectedStatus, filterBeamer, filterHdmi, filterHybrid])
+
   const buildingOptions = useMemo(() => {
     const codes = new Set(rooms.map((room) => room.building_code))
     return Array.from(codes).sort()
@@ -73,7 +88,7 @@ export default function RoomsPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-4 gap-2">
           <h1 className="text-3xl font-bold">Räume finden</h1>
           {!isLoading && !error && (
-            <p className="text-sm text-muted-foreground">{`${rooms.length} Räume verfügbar`}</p>
+            <p className="text-sm text-muted-foreground">{`${filteredRooms.length} Räume verfügbar`}</p>
           )}
         </div>
         <TabsList className="grid w-full max-w-md grid-cols-2 mb-8">
@@ -89,7 +104,7 @@ export default function RoomsPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="building">Gebäude</Label>
-                  <Select value={selectedBuilding} onValueChange={setSelectedBuilding} disabled>
+                  <Select value={selectedBuilding} onValueChange={setSelectedBuilding}>
                     <SelectTrigger id="building">
                       <SelectValue placeholder="Alle Gebäude" />
                     </SelectTrigger>
@@ -106,7 +121,7 @@ export default function RoomsPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="status">Status</Label>
-                  <Select value={selectedStatus} onValueChange={setSelectedStatus} disabled>
+                  <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                     <SelectTrigger id="status">
                       <SelectValue placeholder="Alle Status" />
                     </SelectTrigger>
@@ -123,7 +138,7 @@ export default function RoomsPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="date">Datum</Label>
-                  <Input type="date" id="date" disabled />
+                  <Input type="date" id="date" value={selectedDate} disabled onChange={(e) => setSelectedDate(e.target.value)} />
                 </div>
 
                 <div className="space-y-2">
@@ -137,23 +152,32 @@ export default function RoomsPage() {
                 <div className="space-y-2">
                   <Label>Ausstattung</Label>
                   <div className="space-y-2 text-muted-foreground text-sm">
-                    <div className="flex items-center space-x-2 opacity-60">
-                      <Checkbox id="beamer" disabled />
+                    <div className="flex items-center space-x-2">
+                      <Checkbox id="beamer" checked={filterBeamer} onCheckedChange={(value) => setFilterBeamer(Boolean(value))} />
                       <label htmlFor="beamer">Beamer</label>
                     </div>
-                    <div className="flex items-center space-x-2 opacity-60">
-                      <Checkbox id="hdmi" disabled />
+                    <div className="flex items-center space-x-2">
+                      <Checkbox id="hdmi" checked={filterHdmi} onCheckedChange={(value) => setFilterHdmi(Boolean(value))} />
                       <label htmlFor="hdmi">HDMI</label>
                     </div>
-                    <div className="flex items-center space-x-2 opacity-60">
-                      <Checkbox id="hybrid" disabled />
+                    <div className="flex items-center space-x-2">
+                      <Checkbox id="hybrid" checked={filterHybrid} onCheckedChange={(value) => setFilterHybrid(Boolean(value))} />
                       <label htmlFor="hybrid">Hybridtechnik</label>
                     </div>
                   </div>
                 </div>
 
-                <Button disabled className="w-full">
-                  Filter anwenden
+                <Button className="w-full" onClick={() => {
+                  setSelectedBuilding("all")
+                  setSelectedStatus("all")
+                  setSelectedDate("")
+                  setTimeStart("08:00")
+                  setTimeEnd("10:00")
+                  setFilterBeamer(false)
+                  setFilterHdmi(false)
+                  setFilterHybrid(false)
+                }}>
+                  Filter zuruecksetzen
                 </Button>
               </CardContent>
             </Card>
@@ -163,13 +187,13 @@ export default function RoomsPage() {
                 <TabsContent value="list" className="mt-0 space-y-4">
                   {isLoading && <p className="text-sm text-muted-foreground">Lade Räume...</p>}
                   {error && <p className="text-sm text-destructive">{error}</p>}
-                  {!isLoading && !error && rooms.length === 0 && (
+                  {!isLoading && !error && filteredRooms.length === 0 && (
                     <p className="text-sm text-muted-foreground">Keine Räume gefunden.</p>
                   )}
 
                   {!isLoading &&
                     !error &&
-                    rooms.map((room) => (
+                    filteredRooms.map((room) => (
                       <Card key={room.room_id} className="overflow-hidden">
                         <CardContent className="p-0">
                           <Link href={`/rooms/${encodeURIComponent(room.code)}`} className="block hover:bg-gray-50">

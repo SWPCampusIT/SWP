@@ -34,6 +34,12 @@ type BookingInvite = {
   recurring_note?: string | null
 }
 
+type SeriesFailure = {
+  start_time: string
+  end_time: string
+  reason: string
+}
+
 type BookingItem = {
   booking_id: string
   room: RoomInfo
@@ -51,6 +57,7 @@ type BookingItem = {
   participant_status?: string | null
   recurrence_id?: string | null
   recurrence_end?: string | null
+  series_failures?: SeriesFailure[]
 }
 
 type MeInfo = {
@@ -67,6 +74,7 @@ type EditFormState = {
   groupType: string
   maxGuests: number
   cancel: boolean
+  applySeries: boolean
 }
 
 const PRIVILEGED_ROLES = new Set(["admin", "faculty", "prof"])
@@ -106,10 +114,14 @@ export default function BookingsPage() {
     text: string
     applySeries: boolean
   } | null>(null)
+  const [addSeriesId, setAddSeriesId] = useState<string | null>(null)
+  const [addSeriesDate, setAddSeriesDate] = useState("")
+  const [addSeriesLoading, setAddSeriesLoading] = useState(false)
   const [showInviteList, setShowInviteList] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState<null | { type: "single" | "series"; booking: BookingItem }>(null)
   const [leaveSeriesLoading, setLeaveSeriesLoading] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState<null | { booking: BookingItem; series: boolean }>(null)
+  const [pastFilter, setPastFilter] = useState<"all" | "cancelled" | "normal">("all")
   const { toast } = useToast()
   const searchParams = useSearchParams()
 
@@ -195,11 +207,16 @@ export default function BookingsPage() {
     return bookings.filter((booking) => {
       const isOwner = me ? booking.owner_id === me.id : false
       const endTime = new Date(booking.end_time).getTime()
-      if (endTime < now) {
+      const seriesEndTime = booking.recurrence_end ? new Date(booking.recurrence_end).getTime() : null
+      const isSeriesPast = Boolean(booking.recurrence_id && seriesEndTime && seriesEndTime < now)
+      if (["cancelled", "rejected"].includes(booking.status)) {
+        return false
+      }
+      if (isSeriesPast || endTime < now) {
         return false
       }
       if (isOwner) {
-        return booking.status !== "cancelled" && booking.status !== "rejected"
+        return true
       }
       if (booking.participant_status) {
         return ["pending", "accepted"].includes(booking.participant_status)
@@ -211,15 +228,20 @@ export default function BookingsPage() {
   const pastBookings = useMemo(() => {
     return bookings.filter((booking) => {
       const endMs = new Date(booking.end_time).getTime()
-      if (endMs >= now) return false
+      const seriesEndMs = booking.recurrence_end ? new Date(booking.recurrence_end).getTime() : null
+      const isSeriesPast = Boolean(booking.recurrence_id && seriesEndMs && seriesEndMs < now)
       const isOwner = me ? booking.owner_id === me.id : false
-      if (isOwner) return true
-      if (booking.participant_status) {
-        return ["accepted", "pending"].includes(booking.participant_status)
+      const isInvitee = Boolean(booking.participant_status)
+      if (!isOwner && !isInvitee) return false
+      if (["cancelled", "rejected"].includes(booking.status)) {
+        return true
+      }
+      if (isSeriesPast || endMs < now) {
+        return isOwner || ["accepted", "pending"].includes(booking.participant_status || "")
       }
       return false
     })
-  }, [bookings, now])
+  }, [bookings, me, now])
 
   const isPrivileged = (roles: string[] | undefined) =>
     Boolean(roles?.map((role) => role.toLowerCase()).some((role) => PRIVILEGED_ROLES.has(role)))
@@ -277,6 +299,39 @@ export default function BookingsPage() {
     return filtered
   }
 
+  const recurringBookings = bookings.filter((booking) => {
+    if (!booking.recurrence_id) return false
+    if (["cancelled", "rejected"].includes(booking.status)) return false
+    if (booking.recurrence_end) {
+      return new Date(booking.recurrence_end).getTime() >= now
+    }
+    return true
+  })
+  const filteredPastBookings = useMemo(() => {
+    const isCancelled = (booking: BookingItem) => ["cancelled", "rejected"].includes(booking.status)
+    const pastByTime = (booking: BookingItem) => new Date(booking.end_time).getTime() < now
+    if (pastFilter === "cancelled") {
+      return pastBookings.filter(isCancelled)
+    }
+    if (pastFilter === "normal") {
+      return pastBookings.filter((booking) => pastByTime(booking) && !isCancelled(booking))
+    }
+    return pastBookings
+  }, [pastBookings, pastFilter, now])
+
+  const getSeriesStartDate = (booking: BookingItem) => {
+    if (!booking.recurrence_id) {
+      return new Date(booking.start_time)
+    }
+    const related = bookings.filter((entry) => entry.recurrence_id === booking.recurrence_id)
+    const fallback = new Date(booking.start_time).getTime()
+    const earliest = related.reduce((min, entry) => {
+      const value = new Date(entry.start_time).getTime()
+      return value < min ? value : min
+    }, fallback)
+    return new Date(earliest)
+  }
+
   const openDetails = async (booking: BookingItem, enableEdit = false) => {
     setDetailOpen(true)
     setDetailLoading(true)
@@ -314,6 +369,7 @@ export default function BookingsPage() {
       groupType: booking.group_type,
       maxGuests: Math.max(booking.max_participants - 1, 0),
       cancel: false,
+      applySeries: false,
     })
   }
 
@@ -343,11 +399,23 @@ export default function BookingsPage() {
     if (editForm.cancel) {
       payload.cancel = true
     }
+    if (detailBooking.recurrence_id && (payload.start_time || payload.end_time) && !editForm.applySeries) {
+      toast({
+        title: "Serie anpassen",
+        description: "Zeitaenderungen sind bei Serien nur fuer die gesamte Serie moeglich.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (detailBooking.recurrence_id && editForm.applySeries) {
+      payload.apply_to_series = true
+    }
     if (Object.keys(payload).length === 0) {
       toast({ title: "Keine Änderungen", description: "Bitte nimm zuerst eine Anpassung vor." })
       return
     }
 
+    const shouldRefresh = Boolean(payload.apply_to_series)
     setSavingEdit(true)
     try {
       const response = await fetch(`/api/bookings/${detailBooking.booking_id}`, {
@@ -360,7 +428,21 @@ export default function BookingsPage() {
         throw new Error(body?.detail || "Buchung konnte nicht aktualisiert werden.")
       }
       setDetailBooking(body)
+      if (Array.isArray(body?.series_failures) && body.series_failures.length > 0) {
+        toast({
+          title: "Serie teilweise erweitert",
+          description: `${body.series_failures.length} Termine konnten nicht angelegt werden.`,
+          variant: "destructive",
+        })
+      }
       markBooking(body)
+      if (shouldRefresh) {
+        const updated = await refreshBookings()
+        const replacement = updated.find((entry) => entry.booking_id === detailBooking.booking_id) || null
+        if (replacement) {
+          setDetailBooking(replacement)
+        }
+      }
       setEditMode(false)
       toast({ title: "Gespeichert", description: "Die Buchung wurde aktualisiert." })
     } catch (err) {
@@ -507,6 +589,67 @@ export default function BookingsPage() {
     }
     setLeaveSeriesLoading(null)
   }
+
+  const handleAddSeriesDay = async (group: BookingGroup) => {
+    const primary = group.bookings[0]
+    if (!primary || !primary.recurrence_id) return
+    if (!addSeriesDate) {
+      toast({ title: "Datum fehlt", description: "Bitte ein Datum waehlen.", variant: "destructive" })
+      return
+    }
+    const seriesStart = getSeriesStartDate(primary)
+    const seriesEnd = primary.recurrence_end ? new Date(primary.recurrence_end) : null
+    const selected = new Date(`${addSeriesDate}T00:00:00`)
+    if (!seriesEnd) {
+      toast({ title: "Serienende fehlt", description: "Kein Serien-Enddatum gefunden.", variant: "destructive" })
+      return
+    }
+    if (selected > seriesEnd) {
+      toast({
+        title: "Datum zu spaet",
+        description: "Der Termin muss vor dem Serienende liegen.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (selected.getDay() !== seriesStart.getDay()) {
+      toast({
+        title: "Falscher Wochentag",
+        description: "Neue Termine muessen auf den gleichen Wochentag fallen.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (selected.getTime() < Date.now()) {
+      toast({ title: "Datum in der Vergangenheit", description: "Bitte ein zukuenftiges Datum waehlen.", variant: "destructive" })
+      return
+    }
+    setAddSeriesLoading(true)
+    try {
+      const response = await fetch(`/api/bookings/${primary.booking_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apply_to_series: true,
+          add_date: combineDateAndTime(addSeriesDate, toLocalInput(primary.start_time)),
+        }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(body?.detail || "Termin konnte nicht hinzugefuegt werden.")
+      }
+      await refreshBookings()
+      toast({ title: "Termin hinzugefuegt", description: "Der neue Termin wurde angelegt." })
+      setAddSeriesId(null)
+      setAddSeriesDate("")
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Termin konnte nicht hinzugefuegt werden."
+      toast({ title: "Fehler", description: message, variant: "destructive" })
+    } finally {
+      setAddSeriesLoading(false)
+    }
+  }
+
 
   const handleAddInvites = async (
     booking: BookingItem,
@@ -677,8 +820,9 @@ export default function BookingsPage() {
     bookings: BookingItem[]
   }
 
-  const groupBookings = (items: BookingItem[]): BookingGroup[] => {
+  const groupBookings = (items: BookingItem[], mode: "future" | "past" = "future"): BookingGroup[] => {
     const nowMs = Date.now()
+    const isCancelled = (booking: BookingItem) => ["cancelled", "rejected"].includes(booking.status)
     const map = new Map<string, BookingGroup>()
     for (const entry of items) {
       const key = entry.recurrence_id || entry.booking_id
@@ -687,11 +831,18 @@ export default function BookingsPage() {
       }
       map.get(key)!.bookings.push(entry)
     }
+    const shouldInclude = (booking: BookingItem) => {
+      const endMs = new Date(booking.end_time).getTime()
+      if (mode === "past") {
+        return endMs < nowMs || isCancelled(booking)
+      }
+      return endMs > nowMs
+    }
     return Array.from(map.values())
       .map((group) => ({
         ...group,
         bookings: group.bookings
-          .filter((b) => new Date(b.end_time).getTime() > nowMs)
+          .filter(shouldInclude)
           .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()),
       }))
       .filter((group) => group.bookings.length > 0)
@@ -709,6 +860,15 @@ export default function BookingsPage() {
     const canCancel = canCancelBooking(primary)
     const maxGuestsDisplay = Math.max(primary.max_participants - 1, 0)
     const isExpanded = expandedGroups.has(group.id)
+    const seriesStart = getSeriesStartDate(primary)
+    const seriesEnd = group.bookings[group.bookings.length - 1]
+    const seriesEndLimit = primary.recurrence_end ? new Date(primary.recurrence_end) : null
+    const minAddDate = (() => {
+      const now = new Date()
+      const minDate = new Date(Math.max(now.getTime(), seriesStart.getTime()))
+      minDate.setHours(0, 0, 0, 0)
+      return minDate
+    })()
     return (
       <Card key={group.id}>
         <CardContent className="p-0">
@@ -872,6 +1032,54 @@ export default function BookingsPage() {
                       </div>
                     </div>
                   ))}
+                  {canEdit && !isPast && (
+                    <div className="rounded-md border border-dashed p-3 space-y-2">
+                      {addSeriesId !== group.id ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setAddSeriesId(group.id)
+                            setAddSeriesDate("")
+                          }}
+                        >
+                          Tag hinzufuegen
+                        </Button>
+                      ) : (
+                        <div className="flex flex-col gap-2 md:flex-row md:items-end">
+                          <div className="flex-1 space-y-1">
+                            <Label>Neues Datum</Label>
+                            <Input
+                              type="date"
+                              value={addSeriesDate}
+                              min={minAddDate ? toLocalDateInput(minAddDate.toISOString()) : undefined}
+                              max={seriesEndLimit ? toLocalDateInput(seriesEndLimit.toISOString()) : undefined}
+                              onChange={(event) => setAddSeriesDate(event.target.value)}
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => handleAddSeriesDay(group)}
+                              disabled={addSeriesLoading}
+                            >
+                              {addSeriesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Hinzufuegen"}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setAddSeriesId(null)
+                                setAddSeriesDate("")
+                              }}
+                            >
+                              Abbrechen
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1025,16 +1233,37 @@ export default function BookingsPage() {
                 </CardContent>
               </Card>
             ) : (
-              groupBookings(upcomingBookings).map((group) => renderGroupCard(group))
+              groupBookings(upcomingBookings, "future").map((group) => renderGroupCard(group))
             )}
           </TabsContent>
 
           <TabsContent value="past" className="space-y-6">
-            {pastBookings.length === 0 ? (
+            <div className="flex justify-end">
+              <div className="flex items-center gap-2">
+                <Label className="text-sm">Filter</Label>
+                <Select value={pastFilter} onValueChange={(value) => setPastFilter(value as "all" | "cancelled" | "normal")}>
+                  <SelectTrigger className="w-[200px]">
+                    <SelectValue placeholder="Filter" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Alle</SelectItem>
+                    <SelectItem value="normal">Abgeschlossen</SelectItem>
+                    <SelectItem value="cancelled">Storniert</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {filteredPastBookings.length === 0 ? (
               <Card>
                 <CardHeader>
                   <CardTitle>Vergangene Buchungen</CardTitle>
-                  <CardDescription>Hier erscheinen deine abgeschlossenen Buchungen.</CardDescription>
+                  <CardDescription>
+                    {pastFilter === "cancelled"
+                      ? "Hier erscheinen deine stornierten Buchungen."
+                      : pastFilter === "normal"
+                        ? "Hier erscheinen deine abgeschlossenen Buchungen."
+                        : "Hier erscheinen deine vergangenen Buchungen."}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <p className="text-center text-sm text-muted-foreground">
@@ -1043,22 +1272,28 @@ export default function BookingsPage() {
                 </CardContent>
               </Card>
             ) : (
-              groupBookings(pastBookings).map((group) => renderGroupCard(group, true))
+              groupBookings(filteredPastBookings, "past").map((group) => renderGroupCard(group, true))
             )}
           </TabsContent>
 
           <TabsContent value="recurring">
-            <Card>
-              <CardHeader>
-                <CardTitle>Regelmäßige Buchungen</CardTitle>
-                <CardDescription>Deine wiederkehrenden Raumbuchungen</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-center py-8 text-muted-foreground">
-                  Hier werden deine regelmäßigen Buchungen angezeigt.
-                </p>
-              </CardContent>
-            </Card>
+            {recurringBookings.length === 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Regelmaessige Buchungen</CardTitle>
+                  <CardDescription>Deine wiederkehrenden Raumbuchungen</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-center py-8 text-muted-foreground">
+                    Keine Serienbuchungen gefunden.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-6">
+                {groupBookings(recurringBookings, "future").map((group) => renderGroupCard(group))}
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       )}
@@ -1246,6 +1481,19 @@ export default function BookingsPage() {
                             />
                           </div>
                         </div>
+                        {detailBooking.recurrence_id && (
+                          <div className="flex items-center gap-2">
+                            <input
+                              id="applySeries"
+                              type="checkbox"
+                              checked={editForm.applySeries}
+                              onChange={(event) =>
+                                setEditForm((prev) => (prev ? { ...prev, applySeries: event.target.checked } : prev))
+                              }
+                            />
+                            <Label htmlFor="applySeries">Auf gesamte Serie anwenden</Label>
+                          </div>
+                        )}
                         <div className="space-y-2">
                           <Label>Verwendungszweck</Label>
                           <Input
@@ -1536,6 +1784,20 @@ function formatTimeRange(start: string, end: string) {
   const startLabel = formatter.format(new Date(start))
   const endLabel = formatter.format(new Date(end))
   return `${startLabel} - ${endLabel} Uhr`
+}
+
+function combineDateAndTime(dateValue: string, timeSource: string) {
+  const timePart = timeSource.slice(11, 16)
+  const localIso = `${dateValue}T${timePart}:00`
+  const date = new Date(localIso)
+  return date.toISOString()
+}
+
+function toLocalDateInput(value: string) {
+  const date = new Date(value)
+  const offset = date.getTimezoneOffset()
+  const local = new Date(date.getTime() - offset * 60 * 1000)
+  return local.toISOString().slice(0, 10)
 }
 
 function toLocalInput(value: string) {

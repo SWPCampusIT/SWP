@@ -221,6 +221,7 @@ class RoomBookingOut(BaseModel):
     skipped_invites: list[str] = Field(default_factory=list)
     recurrence_id: UUID | None = None
     recurrence_end: datetime | None = None
+    series_failures: list["RecurringBookingFailure"] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -242,6 +243,8 @@ class RoomBookingUpdate(BaseModel):
     description: str | None = None
     group_type: Literal["private", "public", "course"] | None = None
     max_participants: int | None = None
+    apply_to_series: bool = False
+    add_date: datetime | None = None
     cancel: bool = False
     cancel_series: bool = False
 

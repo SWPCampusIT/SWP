@@ -21,7 +21,7 @@ $TerminalPidFile = Join-Path $RepoRoot '.dev_terminals'
 $MailpitDir = Join-Path $ToolsPath 'mailpit'
 $MailpitBin = Join-Path $MailpitDir 'mailpit.exe'
 $MailpitArchive = Join-Path $ToolsPath 'mailpit.zip'
-$MailpitUrl = 'https://github.com/axllent/mailpit/releases/download/v1.27.10/mailpit-windows-amd64.zip'
+$MailpitUrl = if ($env:MAILPIT_URL) { $env:MAILPIT_URL } else { 'https://github.com/axllent/mailpit/releases/download/v1.27.10/mailpit-windows-amd64.zip' }
 $MailpitHttpPort = 8025
 $MailpitSmtpPort = 1025
 $TerminalProcesses = @()
@@ -80,6 +80,26 @@ function Ensure-Command {
             Fail $Message
         }
     }
+}
+
+function Invoke-WebRequest-WithRetry {
+    param(
+        [string]$Uri,
+        [string]$OutFile,
+        [int]$Attempts = 3,
+        [int]$DelaySeconds = 3
+    )
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            return $true
+        } catch {
+            if ($attempt -lt $Attempts) {
+                Start-Sleep -Seconds $DelaySeconds
+            }
+        }
+    }
+    return $false
 }
 
 function Load-DotEnv {
@@ -291,6 +311,11 @@ if (-not $SkipInstall) {
 }
 
 function Ensure-Mailpit {
+    if (Test-Truthy -Value $env:MAILPIT_SKIP) {
+        Write-Info "Mailpit wird uebersprungen (MAILPIT_SKIP=$env:MAILPIT_SKIP)."
+        return
+    }
+
     if (Get-Process -Name 'mailpit' -ErrorAction SilentlyContinue) {
         Write-Info "Mailpit laeuft bereits."
         return
@@ -299,7 +324,11 @@ function Ensure-Mailpit {
     if (-not (Test-Path $MailpitBin)) {
         Write-Info "Mailpit nicht gefunden - lade $MailpitUrl ..."
         New-Item -ItemType Directory -Path $MailpitDir -Force | Out-Null
-        Invoke-WebRequest -Uri $MailpitUrl -OutFile $MailpitArchive -UseBasicParsing
+        $downloaded = Invoke-WebRequest-WithRetry -Uri $MailpitUrl -OutFile $MailpitArchive
+        if (-not $downloaded) {
+            Write-Warn "Mailpit konnte nicht geladen werden (z.B. 504). Bitte spaeter erneut versuchen oder MAILPIT_SKIP=true setzen."
+            return
+        }
         Expand-Archive -LiteralPath $MailpitArchive -DestinationPath $MailpitDir -Force
         Remove-Item $MailpitArchive -ErrorAction SilentlyContinue
         $found = Get-ChildItem -Path $MailpitDir -Recurse -Filter 'mailpit.exe' | Select-Object -First 1
