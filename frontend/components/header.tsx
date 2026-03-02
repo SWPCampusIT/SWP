@@ -191,7 +191,6 @@ export default function Header() {
     { name: "Startseite", href: "/" },
     { name: "Räume finden", href: "/rooms" },
     { name: "Meine Buchungen", href: "/bookings" },
-    { name: "Planer", href: "/planner" },
     { name: "Lerngruppen", href: "/study-groups" },
   ]
 
@@ -397,3 +396,4 @@ export default function Header() {
     </header>
   )
 }
+

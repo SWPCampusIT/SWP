@@ -2,12 +2,13 @@ from datetime import datetime, time, timedelta
 from typing import Tuple, List
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.db.session import get_session
 from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User, ProfessorValidation
+from backend.app.email.sender import send_email
 from backend.app.models import (
     BookingInviteDetailResponse,
     BookingInviteListResponse,
@@ -44,6 +45,7 @@ from backend.app.constants import (
 router = APIRouter()
 
 PRIVILEGED_OVERRIDE_ROLES = {"prof", "faculty", "admin"}
+EMAIL_SENDER_NAME = "CampusSpace Team"
 
 #Hinterlegte Berechtigungen des Users zurückgeben (in Kleinbuchstaben vereinheitlicht)
 def _user_roles(user: User) -> set[str]:
@@ -295,6 +297,111 @@ def _can_view_booking(user: User, booking: RoomBooking) -> bool:
 def _normalize_email(value: str) -> str:
     return value.strip().lower()
 
+
+def _display_name(user: User) -> str:
+    full_name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
+    return full_name or user.email
+
+
+def _format_local_dt(value: datetime) -> str:
+    localized = _to_local_timezone(value)
+    return localized.strftime("%d.%m.%Y %H:%M")
+
+
+def _queue_invite_notification_emails(
+    background_tasks: BackgroundTasks,
+    invite_events: list[tuple[RoomBooking, RoomBookingInvite]],
+    inviter_name: str,
+) -> None:
+    grouped: dict[tuple[str, str], dict[str, object]] = {}
+    for booking, invite in invite_events:
+        recurrence_key = str(booking.recurrence_id) if booking.recurrence_id else str(booking.booking_id)
+        key = (invite.invitee_email, recurrence_key)
+        if key not in grouped:
+            grouped[key] = {
+                "email": invite.invitee_email,
+                "purpose": booking.purpose,
+                "room_code": booking.room.code,
+                "building_code": booking.room.building_code,
+                "start_min": booking.start_time,
+                "end_max": booking.end_time,
+                "count": 1,
+                "is_series": bool(booking.recurrence_id),
+            }
+            continue
+        grouped_entry = grouped[key]
+        grouped_entry["count"] = int(grouped_entry["count"]) + 1
+        if booking.start_time < grouped_entry["start_min"]:
+            grouped_entry["start_min"] = booking.start_time
+        if booking.end_time > grouped_entry["end_max"]:
+            grouped_entry["end_max"] = booking.end_time
+
+    for payload in grouped.values():
+        is_series = bool(payload["is_series"])
+        purpose = str(payload["purpose"])
+        room_code = str(payload["room_code"])
+        building_code = str(payload["building_code"])
+        start_label = _format_local_dt(payload["start_min"])
+        end_label = _format_local_dt(payload["end_max"])
+        term_count = int(payload["count"])
+
+        if is_series:
+            subject = "Neue Einladung zu einer Serienbuchung"
+            text_body = (
+                "Hallo,\n\n"
+                f"du wurdest von {inviter_name} zu einer Serienbuchung eingeladen.\n"
+                f"Zweck: {purpose}\n"
+                f"Raum: {room_code} (Gebaeude {building_code})\n"
+                f"Zeitraum: {start_label} bis {end_label}\n"
+                f"Anzahl Termine: {term_count}\n\n"
+                "Bitte melde dich auf CampusSpace an und gehe zu \"Nachrichten\", "
+                "um die Einladung anzunehmen oder abzulehnen.\n\n"
+                f"Viele Grüsse\n{EMAIL_SENDER_NAME}"
+            )
+            html_body = f"""
+                <p>Hallo,</p>
+                <p>du wurdest von {inviter_name} zu einer <strong>Serienbuchung</strong> eingeladen.</p>
+                <p>
+                  Zweck: {purpose}<br>
+                  Raum: {room_code} (Gebaeude {building_code})<br>
+                  Zeitraum: {start_label} bis {end_label}<br>
+                  Anzahl Termine: {term_count}
+                </p>
+                <p>Bitte melde dich auf CampusSpace an und gehe zu <strong>Nachrichten</strong>, um die Einladung anzunehmen oder abzulehnen.</p>
+                <p>Viele Grüsse<br>{EMAIL_SENDER_NAME}</p>
+            """.strip()
+        else:
+            subject = "Neue Einladung zu einer Buchung"
+            text_body = (
+                "Hallo,\n\n"
+                f"du wurdest von {inviter_name} zu einer Buchung eingeladen.\n"
+                f"Zweck: {purpose}\n"
+                f"Raum: {room_code} (Gebaeude {building_code})\n"
+                f"Zeit: {start_label} bis {end_label}\n\n"
+                "Bitte melde dich auf CampusSpace an und gehe zu \"Nachrichten\", "
+                "um die Einladung anzunehmen oder abzulehnen.\n\n"
+                f"Viele Grüsse\n{EMAIL_SENDER_NAME}"
+            )
+            html_body = f"""
+                <p>Hallo,</p>
+                <p>du wurdest von {inviter_name} zu einer Buchung eingeladen.</p>
+                <p>
+                  Zweck: {purpose}<br>
+                  Raum: {room_code} (Gebaeude {building_code})<br>
+                  Zeit: {start_label} bis {end_label}
+                </p>
+                <p>Bitte melde dich auf CampusSpace an und gehe zu <strong>Nachrichten</strong>, um die Einladung anzunehmen oder abzulehnen.</p>
+                <p>Viele Grüsse<br>{EMAIL_SENDER_NAME}</p>
+            """.strip()
+
+        background_tasks.add_task(
+            send_email,
+            subject=subject,
+            to_address=str(payload["email"]),
+            html_body=html_body,
+            text_body=text_body,
+        )
+
 @router.get("/users/search", response_model=list[UserSuggestion])
 def search_users(
     q: str = Query(..., min_length=2, max_length=100),
@@ -539,6 +646,7 @@ def _ensure_invite_access(invite: RoomBookingInvite, user: User) -> None:
 @router.post("/", response_model=BookingCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_booking(
     payload: RoomBookingCreate,
+    background_tasks: BackgroundTasks,
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
@@ -624,8 +732,11 @@ def create_booking(
         booking = _build_booking_instance(start_local, end_local, attach_invites=True)
         db.add(booking)
         db.flush()
+        new_invite_events = [(booking, inv) for inv in booking.invites]
         db.commit()
         db.refresh(booking)
+        if new_invite_events:
+            _queue_invite_notification_emails(background_tasks, new_invite_events, _display_name(user))
         return BookingCreateResponse(booking=_booking_to_response(booking, skipped_invites=skipped_invites))
 
     # Wiederholung: wöchentlich bis Enddatum
@@ -666,9 +777,12 @@ def create_booking(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine der wiederholten Buchungen konnte angelegt werden.")
 
     db.flush()
+    new_invite_events = [(booking, inv) for booking in created_bookings for inv in booking.invites]
     db.commit()
     for b in created_bookings:
         db.refresh(b)
+    if new_invite_events:
+        _queue_invite_notification_emails(background_tasks, new_invite_events, _display_name(user))
 
     result = RecurringBookingResult(
         bookings=[_booking_to_response(b, skipped_invites=skipped_invites) for b in created_bookings],
@@ -908,6 +1022,7 @@ def decline_invite(
 def add_invites_to_booking(
     booking_id: UUID,
     payload: BookingInviteAddRequest,
+    background_tasks: BackgroundTasks,
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
@@ -982,6 +1097,7 @@ def add_invites_to_booking(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Einladungen für Serien bitte auf alle Termine anwenden.")
 
     updated_bookings: list[RoomBooking] = []
+    new_invite_events: list[tuple[RoomBooking, RoomBookingInvite]] = []
     failures: list[RecurringBookingFailure] = []
     if payload.apply_to_series and booking.recurrence_id:
         siblings = (
@@ -995,9 +1111,10 @@ def add_invites_to_booking(
             # Vergangene Termine überspringen
             if sibling.end_time <= now_local:
                 continue
-            ok, _ = _add_invites_to_booking(sibling)
+            ok, added_invites = _add_invites_to_booking(sibling)
             if ok:
                 updated_bookings.append(sibling)
+                new_invite_events.extend((sibling, invite) for invite in added_invites)
             else:
                 failures.append(
                     RecurringBookingFailure(
@@ -1008,7 +1125,7 @@ def add_invites_to_booking(
                 )
     else:
         try:
-            ok, _ = _add_invites_to_booking(booking)
+            ok, added_invites = _add_invites_to_booking(booking)
         except HTTPException:
             # Single-Booking: leere Liste -> kein commit, Fehler durchreichen
             raise
@@ -1016,6 +1133,7 @@ def add_invites_to_booking(
             # Keine neuen Invites (Duplikate/skip) -> einfach Result mit skipped zurückgeben
             return AddInvitesResult(bookings=[_booking_to_response(booking, skipped_invites=skipped_initial)], failures=[], skipped_invites=skipped_initial)
         updated_bookings.append(booking)
+        new_invite_events.extend((booking, invite) for invite in added_invites)
 
     if not updated_bookings:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine künftigen Termine zum Einladen gefunden.")
@@ -1023,6 +1141,8 @@ def add_invites_to_booking(
     db.commit()
     for b in updated_bookings:
         db.refresh(b)
+    if new_invite_events:
+        _queue_invite_notification_emails(background_tasks, new_invite_events, _display_name(user))
 
     skipped = list({*skipped_initial})
     responses = [_booking_to_response(b, skipped_invites=skipped) for b in updated_bookings]

@@ -92,6 +92,11 @@ const INVITE_STATUS_LABELS: Record<string, { label: string; color: string }> = {
   cancelled: { label: "Abgelehnt", color: "bg-red-50 text-red-700" },
 }
 
+const GROUP_TYPE_LABELS: Record<string, string> = {
+  public: "Öffentliche Lerngruppe",
+  private: "Private Gruppe",
+}
+
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<BookingItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -801,13 +806,15 @@ export default function BookingsPage() {
   const renderStatusBadge = (booking: BookingItem) => {
     const isOwner = me ? booking.owner_id === me.id : false
     if (!isOwner && booking.participant_status) {
-      const meta = INVITE_STATUS_LABELS[booking.participant_status] ?? {
+      const participantStatusKey = booking.participant_status.toLowerCase()
+      const meta = INVITE_STATUS_LABELS[participantStatusKey] ?? {
         label: booking.participant_status,
         color: "bg-gray-100 text-gray-700",
       }
       return <Badge className={meta.color}>{meta.label}</Badge>
     }
-    const meta = BOOKING_STATUS_LABELS[booking.status] ?? {
+    const bookingStatusKey = booking.status.toLowerCase()
+    const meta = BOOKING_STATUS_LABELS[bookingStatusKey] ?? {
       label: booking.status,
       color: "bg-gray-100 text-gray-700",
     }
@@ -1204,7 +1211,12 @@ export default function BookingsPage() {
 
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
-      <h1 className="text-3xl font-bold">Meine Buchungen</h1>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <h1 className="text-3xl font-bold">Meine Buchungen</h1>
+        <Button asChild variant="outline">
+          <Link href="/planner">Zu meinem Planer</Link>
+        </Button>
+      </div>
 
       {loading ? (
         <div className="space-y-4">
@@ -1313,10 +1325,10 @@ export default function BookingsPage() {
               <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="text-green-800 border-green-200 bg-green-50">
-                    {INVITE_STATUS_LABELS[detailBooking.status]?.label ?? detailBooking.status}
+                    {BOOKING_STATUS_LABELS[detailBooking.status.toLowerCase()]?.label ?? detailBooking.status}
                   </Badge>
                   <Badge variant="outline" className="text-purple-800 border-purple-200 bg-purple-50 capitalize">
-                    {detailBooking.group_type}
+                    {GROUP_TYPE_LABELS[detailBooking.group_type.toLowerCase()] ?? detailBooking.group_type}
                   </Badge>
                   {detailBooking.recurrence_id && (
                     <Badge variant="outline" className="text-blue-800 border-blue-200 bg-blue-50">

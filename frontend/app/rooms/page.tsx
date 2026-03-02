@@ -25,7 +25,6 @@ type Room = {
   has_hybrid: boolean
 }
 
-const STATUS_OPTIONS = ["buchbar", "reserviert", "gesperrt", "wartung"]
 const STATUS_LABELS: Record<string, string> = {
   buchbar: "Buchbar",
   reserviert: "Reserviert",
@@ -39,7 +38,6 @@ export default function RoomsPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [selectedBuilding, setSelectedBuilding] = useState("all")
-  const [selectedStatus, setSelectedStatus] = useState("all")
   const [timeStart, setTimeStart] = useState("08:00")
   const [timeEnd, setTimeEnd] = useState("10:00")
   const [filterBeamer, setFilterBeamer] = useState(false)
@@ -69,13 +67,21 @@ export default function RoomsPage() {
   const filteredRooms = useMemo(() => {
     return rooms.filter((room) => {
       if (selectedBuilding !== "all" && room.building_code !== selectedBuilding) return false
-      if (selectedStatus !== "all" && room.status !== selectedStatus) return false
       if (filterBeamer && !room.has_beamer) return false
       if (filterHdmi && !room.has_hdmi) return false
       if (filterHybrid && !room.has_hybrid) return false
       return true
     })
-  }, [rooms, selectedBuilding, selectedStatus, filterBeamer, filterHdmi, filterHybrid])
+  }, [rooms, selectedBuilding, filterBeamer, filterHdmi, filterHybrid])
+
+  const availableRooms = useMemo(
+    () => filteredRooms.filter((room) => room.status === "buchbar"),
+    [filteredRooms],
+  )
+  const unavailableRooms = useMemo(
+    () => filteredRooms.filter((room) => room.status !== "buchbar"),
+    [filteredRooms],
+  )
 
   const buildingOptions = useMemo(() => {
     const codes = new Set(rooms.map((room) => room.building_code))
@@ -87,9 +93,6 @@ export default function RoomsPage() {
       <Tabs defaultValue="list" className="w-full">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-4 gap-2">
           <h1 className="text-3xl font-bold">Räume finden</h1>
-          {!isLoading && !error && (
-            <p className="text-sm text-muted-foreground">{`${filteredRooms.length} Räume verfügbar`}</p>
-          )}
         </div>
         <TabsList className="grid w-full max-w-md grid-cols-2 mb-8">
           <TabsTrigger value="list">Listenansicht</TabsTrigger>
@@ -113,23 +116,6 @@ export default function RoomsPage() {
                       {buildingOptions.map((code) => (
                         <SelectItem key={code} value={code}>
                           Gebäude {code}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="status">Status</Label>
-                  <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-                    <SelectTrigger id="status">
-                      <SelectValue placeholder="Alle Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Alle Status</SelectItem>
-                      {STATUS_OPTIONS.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {option.charAt(0).toUpperCase() + option.slice(1)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -169,7 +155,6 @@ export default function RoomsPage() {
 
                 <Button className="w-full" onClick={() => {
                   setSelectedBuilding("all")
-                  setSelectedStatus("all")
                   setSelectedDate("")
                   setTimeStart("08:00")
                   setTimeEnd("10:00")
@@ -191,66 +176,137 @@ export default function RoomsPage() {
                     <p className="text-sm text-muted-foreground">Keine Räume gefunden.</p>
                   )}
 
-                  {!isLoading &&
-                    !error &&
-                    filteredRooms.map((room) => (
-                      <Card key={room.room_id} className="overflow-hidden">
-                        <CardContent className="p-0">
-                          <Link href={`/rooms/${encodeURIComponent(room.code)}`} className="block hover:bg-gray-50">
-                            <div className="p-6">
-                              <div className="flex justify-between items-start mb-4">
-                                <div>
-                                  <h3 className="text-xl font-bold text-blue-600">Raum {room.code}</h3>
-                                  <div className="flex items-center text-muted-foreground mt-1">
-                                    <MapPin className="h-4 w-4 mr-1" />
-                                    <span>
-                                      Gebäude {room.building_code}, {room.floor}. Etage
-                                    </span>
+                  {!isLoading && !error && filteredRooms.length > 0 && (
+                    <>
+                      <h2 className="text-lg font-semibold mt-2">{`Verfügbare Räume (${availableRooms.length})`}</h2>
+                      {availableRooms.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Keine verfügbaren Räume gefunden.</p>
+                      ) : (
+                        availableRooms.map((room) => (
+                          <Card key={room.room_id} className="overflow-hidden">
+                            <CardContent className="p-0">
+                              <Link href={`/rooms/${encodeURIComponent(room.code)}`} className="block hover:bg-gray-50">
+                                <div className="p-6">
+                                  <div className="flex justify-between items-start mb-4">
+                                    <div>
+                                      <h3 className="text-xl font-bold text-blue-600">Raum {room.code}</h3>
+                                      <div className="flex items-center text-muted-foreground mt-1">
+                                        <MapPin className="h-4 w-4 mr-1" />
+                                        <span>
+                                          Gebäude {room.building_code}, {room.floor}. Etage
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div
+                                      className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                        room.status === "buchbar"
+                                          ? "bg-green-100 text-green-800"
+                                          : "bg-red-100 text-red-700"
+                                      }`}
+                                    >
+                                      {STATUS_LABELS[room.status] ?? room.status}
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-4 mb-4">
+                                    <div className="flex items-center">
+                                      <Clock className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>Verfügbarkeit folgt</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Users className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>{room.capacity} Sitzplätze</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Monitor className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Wifi className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>WLAN verfügbar</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex justify-between items-center">
+                                    <div className="text-sm text-muted-foreground">
+                                      Weitere Details folgen in der nächsten Version.
+                                    </div>
+                                    <Button variant="ghost" size="sm" className="gap-1">
+                                      Details <ChevronRight className="h-4 w-4" />
+                                    </Button>
                                   </div>
                                 </div>
-                                <div
-                                  className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                    room.status === "buchbar"
-                                      ? "bg-green-100 text-green-800"
-                                      : "bg-red-100 text-red-700"
-                                  }`}
-                                >
-                                  {STATUS_LABELS[room.status] ?? room.status}
-                                </div>
-                              </div>
+                              </Link>
+                            </CardContent>
+                          </Card>
+                        ))
+                      )}
 
-                              <div className="grid grid-cols-2 gap-4 mb-4">
-                                <div className="flex items-center">
-                                  <Clock className="h-4 w-4 text-muted-foreground mr-2" />
-                                  <span>Verfügbarkeit folgt</span>
-                                </div>
-                                <div className="flex items-center">
-                                  <Users className="h-4 w-4 text-muted-foreground mr-2" />
-                                  <span>{room.capacity} Sitzplätze</span>
-                                </div>
-                                <div className="flex items-center">
-                                  <Monitor className="h-4 w-4 text-muted-foreground mr-2" />
-                                  <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
-                                </div>
-                                <div className="flex items-center">
-                                  <Wifi className="h-4 w-4 text-muted-foreground mr-2" />
-                                  <span>WLAN verfügbar</span>
-                                </div>
-                              </div>
+                      <h2 className="text-lg font-semibold mt-8">{`Nicht verfügbare Räume (${unavailableRooms.length})`}</h2>
+                      {unavailableRooms.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Keine nicht verfügbaren Räume gefunden.</p>
+                      ) : (
+                        unavailableRooms.map((room) => (
+                          <Card key={room.room_id} className="overflow-hidden">
+                            <CardContent className="p-0">
+                              <Link href={`/rooms/${encodeURIComponent(room.code)}`} className="block hover:bg-gray-50">
+                                <div className="p-6">
+                                  <div className="flex justify-between items-start mb-4">
+                                    <div>
+                                      <h3 className="text-xl font-bold text-blue-600">Raum {room.code}</h3>
+                                      <div className="flex items-center text-muted-foreground mt-1">
+                                        <MapPin className="h-4 w-4 mr-1" />
+                                        <span>
+                                          Gebäude {room.building_code}, {room.floor}. Etage
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div
+                                      className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                        room.status === "buchbar"
+                                          ? "bg-green-100 text-green-800"
+                                          : "bg-red-100 text-red-700"
+                                      }`}
+                                    >
+                                      {STATUS_LABELS[room.status] ?? room.status}
+                                    </div>
+                                  </div>
 
-                              <div className="flex justify-between items-center">
-                                <div className="text-sm text-muted-foreground">
-                                  Weitere Details folgen in der nächsten Version.
+                                  <div className="grid grid-cols-2 gap-4 mb-4">
+                                    <div className="flex items-center">
+                                      <Clock className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>Verfügbarkeit folgt</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Users className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>{room.capacity} Sitzplätze</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Monitor className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
+                                    </div>
+                                    <div className="flex items-center">
+                                      <Wifi className="h-4 w-4 text-muted-foreground mr-2" />
+                                      <span>WLAN verfügbar</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex justify-between items-center">
+                                    <div className="text-sm text-muted-foreground">
+                                      Weitere Details folgen in der nächsten Version.
+                                    </div>
+                                    <Button variant="ghost" size="sm" className="gap-1">
+                                      Details <ChevronRight className="h-4 w-4" />
+                                    </Button>
+                                  </div>
                                 </div>
-                                <Button variant="ghost" size="sm" className="gap-1">
-                                  Details <ChevronRight className="h-4 w-4" />
-                                </Button>
-                              </div>
-                            </div>
-                          </Link>
-                        </CardContent>
-                      </Card>
-                    ))}
+                              </Link>
+                            </CardContent>
+                          </Card>
+                        ))
+                      )}
+                    </>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="map" className="mt-0">
