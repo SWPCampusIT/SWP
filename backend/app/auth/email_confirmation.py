@@ -5,9 +5,12 @@ from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from backend.db.models import EmailVerification, User
+from backend.app.constants import EMAIL_SENDER_NAME
+from backend.app.email.sender import send_email
 
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 if _ENV_PATH.exists():
@@ -15,6 +18,7 @@ if _ENV_PATH.exists():
 
 EMAIL_CONFIRMATION_TTL_SECONDS = int(os.getenv("EMAIL_CONFIRMATION_TTL", "3600"))
 EMAIL_CONFIRMATION_RESEND_COOLDOWN_SECONDS = int(os.getenv("EMAIL_CONFIRMATION_RESEND_COOLDOWN_SECONDS", "120"))
+EMAIL_CONFIRMATION_URL = os.getenv("EMAIL_CONFIRMATION_URL", "http://localhost:3000/confirm-email")
 
 
 def _now() -> datetime:
@@ -23,6 +27,64 @@ def _now() -> datetime:
 
 def is_email_confirmation_required() -> bool:
     return os.getenv("EMAIL_CONFIRMATION_REQUIRED", "true").lower() == "true"
+
+
+def build_confirmation_link(token: str) -> str:
+    separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
+    return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
+
+
+def _compose_confirmation_email(user: User, verification: EmailVerification) -> tuple[str, str, str]:
+    confirm_link = build_confirmation_link(verification.token)
+    subject = "Bitte bestaetige deine E-Mail-Adresse"
+
+    text_body = (
+        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
+        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
+        f"{confirm_link}\n\n"
+        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
+        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+    )
+    html_body = f"""
+        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
+        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
+        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
+        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
+        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
+    """.strip()
+
+    return subject, text_body, html_body
+
+
+def queue_confirmation_email(
+    background_tasks: BackgroundTasks, 
+    user: User, 
+    verification: EmailVerification
+) -> None:
+    subject, text_body, html_body = _compose_confirmation_email(user, verification)
+    
+    background_tasks.add_task(
+        send_email,
+        subject=subject,
+        to_address=user.email,
+        html_body=html_body,
+        text_body=text_body,
+    )
+
+
+def send_confirmation_email_sync(user: User, verification: EmailVerification) -> None:
+    """
+    Sendet die Bestätigungsmail synchron (ohne BackgroundTasks).
+    Nützlich, wenn danach eine Exception geworfen wird, die BackgroundTasks verhindern würde.
+    """
+    subject, text_body, html_body = _compose_confirmation_email(user, verification)
+    send_email(
+        subject=subject,
+        to_address=user.email,
+        html_body=html_body,
+        text_body=text_body,
+    )
+
 
 #Token-Erzeugung fuer die Mail Bestaetigung
 def create_email_verification(db: Session, user: User) -> EmailVerification:
@@ -39,6 +101,7 @@ def create_email_verification(db: Session, user: User) -> EmailVerification:
     db.commit()
     db.refresh(verification)
     return verification
+
 
 #Neuer Bestaetigungs-Token wenn angefordert, juengster Token des Users wird geloescht
 def replace_email_verification(db: Session, user: User) -> EmailVerification:
@@ -65,6 +128,7 @@ def replace_email_verification(db: Session, user: User) -> EmailVerification:
     ).delete(synchronize_session=False)
     db.commit()
     return create_email_verification(db, user)
+
 
 #E-Mail Bestaetigung => Token wird geloescht
 def consume_email_verification(db: Session, token: str) -> Optional[User]:

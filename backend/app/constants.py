@@ -28,10 +28,49 @@ CANCELLED_BOOKING_STATES = {
 }
 
 # Allgemeine Konfigurationswerte für Buchungen
-STUDENT_MAX_DURATION_HOURS = int(os.getenv("STUDENT_MAX_DURATION_HOURS", "24"))
 BOOKING_TIMEZONE = os.getenv("BOOKING_TIMEZONE", "Europe/Berlin")
 LOCAL_TZ = ZoneInfo(BOOKING_TIMEZONE)
 MAX_INVITE_FACTOR = int(os.getenv("MAX_INVITE_FACTOR", "4"))
-STUDENT_MAX_ACTIVE_BOOKINGS = int(os.getenv("STUDENT_MAX_ACTIVE_BOOKINGS", "5"))
 MAX_RECURRENCE_MONTHS = int(os.getenv("MAX_RECURRENCE_MONTHS", "6"))
-RECURRING_PRIVILEGED_ROLES = {"admin", "faculty", "prof"}
+EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
+
+# Konfiguration der Rollen-Rechte (Priority: hoeher schlaegt niedriger)
+BOOKING_ROLE_CONFIG = {
+    "admin": {
+        "priority": 100,
+        "max_duration": None,
+        "max_active_bookings": None,
+        "can_recur": True,
+        "can_invite_external": True,
+        "view_all": True,
+        "can_book_courses": True,
+        "can_manage_rooms": True,
+    },
+    "prof": {
+        "priority": 50,
+        "max_duration": None,
+        "max_active_bookings": None,
+        "can_recur": True,
+        "can_invite_external": True,
+        "view_all": True,
+        "can_book_courses": True,
+    },
+    "faculty": {
+        "priority": 40,
+        "max_duration": int(os.getenv("FACULTY_MAX_DURATION_HOURS", "8")),
+        "max_active_bookings": int(os.getenv("FACULTY_MAX_ACTIVE_BOOKINGS", "5")),
+        "can_recur": True,
+        "can_invite_external": True,
+        "view_all": True,
+        "can_book_courses": True,
+    },
+    "student": {
+        "priority": 10,
+        "max_duration": int(os.getenv("STUDENT_MAX_DURATION_HOURS", "4")),
+        "max_active_bookings": int(os.getenv("STUDENT_MAX_ACTIVE_BOOKINGS", "3")),
+        "can_recur": False,
+        "can_invite_external": False,
+        "view_all": False,
+        "can_book_courses": False,
+    },
+}

@@ -14,12 +14,13 @@ from backend.app.models import (
 )
 from backend.app.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
 from backend.app.auth.router import optional_session, require_session
-from backend.app.auth.permissions import check_roles, require_roles
+from backend.app.bookings.policy import BookingPolicy
 
 router = APIRouter()
 
 def _ensure_admin(user_obj: User) -> None:
-    require_roles(user_obj, {"admin"}, "Nur Admins dürfen Räume verwalten.")
+    policy = BookingPolicy(user_obj)
+    policy.check_admin_permissions()
 
 
 @router.get("/", response_model=RoomListResponse)
@@ -298,7 +299,8 @@ def _build_week_bookings(
         .all()
     )
 
-    viewer_is_privileged = check_roles(current_user, {"admin"})
+    policy = BookingPolicy(current_user)
+    viewer_is_privileged = policy.can_manage_rooms
     upcoming = []
     for booking in entries:
         start = _convert_to_local(booking.start_time)

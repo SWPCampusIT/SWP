@@ -5,9 +5,12 @@ from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from backend.db.models import PasswordResetToken, User
+from backend.app.constants import EMAIL_SENDER_NAME
+from backend.app.email.sender import send_email
 
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 if _ENV_PATH.exists():
@@ -16,10 +19,49 @@ if _ENV_PATH.exists():
 PASSWORD_RESET_TTL_SECONDS = int(os.getenv("PASSWORD_RESET_TTL", "1800"))
 PASSWORD_RESET_COOLDOWN_SECONDS = int(os.getenv("PASSWORD_RESET_COOLDOWN_SECONDS", "300"))
 PASSWORD_RESET_MAX_ROWS = int(os.getenv("PASSWORD_RESET_MAX_ROWS", "100"))
+PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "http://localhost:3000/reset-password")
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def build_password_reset_link(token: str) -> str:
+    separator = "&" if "?" in PASSWORD_RESET_URL else "?"
+    return f"{PASSWORD_RESET_URL}{separator}token={token}"
+
+
+def queue_password_reset_email(
+    background_tasks: BackgroundTasks,
+    user: User,
+    token: PasswordResetToken,
+) -> None:
+    reset_link = build_password_reset_link(token.token)
+    subject = "Passwort zuruecksetzen"
+
+    text_body = (
+        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
+        f"du hast eine Zuruecksetzung deines Passworts angefordert. Nutze den folgenden Link, um ein neues Passwort festzulegen:\n"
+        f"{reset_link}\n\n"
+        "Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.\n\n"
+        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+    )
+
+    html_body = f"""
+        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
+        <p>du hast eine Zuruecksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort festzulegen:</p>
+        <p><a href="{reset_link}" target="_blank">Passwort jetzt zuruecksetzen</a></p>
+        <p>Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.</p>
+        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
+    """.strip()
+
+    background_tasks.add_task(
+        send_email,
+        subject=subject,
+        to_address=user.email,
+        html_body=html_body,
+        text_body=text_body,
+    )
 
 
 def invalidate_open_tokens(db: Session, user_id: int) -> None:
@@ -27,6 +69,7 @@ def invalidate_open_tokens(db: Session, user_id: int) -> None:
         PasswordResetToken.user_id == user_id,
     ).delete(synchronize_session=False)
     db.commit()
+
 
 #Tabelle: password_reset_tokens > 100 => trim to 0
 def trim_consumed_tokens(db: Session, keep: int = PASSWORD_RESET_MAX_ROWS) -> None:

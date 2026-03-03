@@ -30,13 +30,14 @@ from backend.app.auth.email_confirmation import (
     create_email_verification,
     is_email_confirmation_required,
     replace_email_verification,
+    queue_confirmation_email,
+    send_confirmation_email_sync,
 )
-from backend.app.email.sender import send_email
-
 from backend.app.auth.password_reset import (
     create_reset_token,
     invalidate_open_tokens,
     consume_reset_token,
+    queue_password_reset_email,
 )
 
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
@@ -47,15 +48,13 @@ SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL", "7200"))
 SESSION_COOKIE_NAME = os.getenv("SESSION_COOKIE_NAME", "session_id")
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "true").lower() == "true"
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "strict")
-EMAIL_CONFIRMATION_URL = os.getenv("EMAIL_CONFIRMATION_URL", "http://localhost:3000/confirm-email")
-EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
-PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "http://localhost:3000/reset-password")
 
 MAX_FAILED_LOGIN_ATTEMPTS = int(os.getenv("MAX_FAILED_LOGIN_ATTEMPTS", "5"))
 
 router = APIRouter()
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
 
 def hash_password(raw: str) -> str:
     return _pwd_context.hash(raw)
@@ -95,16 +94,16 @@ def require_session(
     session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_session),
 ) -> Tuple[str, User]:
-    #Falls User Funktionalitaeten nutzen moechte, die eine Session erfordern
+    # Falls User Funktionalitaeten nutzen moechte, die eine Session erfordern
     if not session_id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht eingeloggt.")
 
-    #Ungueltige Session
+    # Ungueltige Session
     session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
     if not session_row:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ungueltig.")
 
-    #Session abgelaufen?
+    # Session abgelaufen?
     now = datetime.now(timezone.utc)
     if session_row.expires_at <= now:
         db.delete(session_row)
@@ -112,13 +111,13 @@ def require_session(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session abgelaufen.")
 
     user = db.query(User).filter(User.id == session_row.user_id).first()
-    #Pruefung => User vorahanden?
+    # Pruefung => User vorahanden?
     if not user:
         db.delete(session_row)
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nutzer existiert nicht mehr.")
     
-    #Pruefung => User gebannt?
+    # Pruefung => User gebannt?
     if user.is_banned:
         consume_active_sessions(db, user.id)
         raise HTTPException(
@@ -133,7 +132,7 @@ def require_session(
     return session_row.id, user
 
 # Funktionalitäten die nicht zwingend eine Session benötigen.
-# Wird genutzt um z.B. den Wochenplaner und die Buchungen anzuzeigen, falls User eingeloggt => siehe rooms route: @router.get("/{code}"
+# Wird genutzt um z.B. den Wochenplaner und die Buchungen anzuzeigen, falls User eingeloggt => siehe rooms route: @router.get("/{code}")
 
 def optional_session(
     session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -161,7 +160,7 @@ def get_default_role(email: str, db: Session, prof_entry: ProfessorValidation | 
 
     # Fallback: aktuell werden nur HSBO-Domains unterstuetzt, aber falls weitere Domains zugelassen werden,
     # erhaelt der Nutzer vorerst die allgemeine Dozierendenrolle.
-    #return _get_or_create_role(db, "faculty", "Dozierendenrechte")
+    # return _get_or_create_role(db, "faculty", "Dozierendenrechte")
 
 
 def _get_or_create_role(db: Session, role_name: str, description: str | None = None) -> Role:
@@ -228,60 +227,6 @@ def _infer_names_from_email(email: str) -> Tuple[str | None, str | None]:
     return first, last
 
 
-def _build_confirmation_link(token: str) -> str:
-    separator = "&" if "?" in EMAIL_CONFIRMATION_URL else "?"
-    return f"{EMAIL_CONFIRMATION_URL}{separator}token={token}"
-
-def _compose_confirmation_email(user: User, verification: EmailVerification) -> tuple[str, str, str]:
-    confirm_link = _build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
-
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
-        f"{confirm_link}\n\n"
-        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
-        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
-
-    return subject, text_body, html_body
-
-
-def _queue_confirmation_email(background_tasks: BackgroundTasks, user: User, verification: EmailVerification) -> None:
-    confirm_link = _build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
-
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
-        f"{confirm_link}\n\n"
-        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
-        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
-
-    background_tasks.add_task(
-        send_email,
-        subject=subject,
-        to_address=user.email,
-        html_body=html_body,
-        text_body=text_body,
-    )
-
-
 def _remove_open_email_verifications(db: Session, user: User) -> None:
     db.query(EmailVerification).filter(
         EmailVerification.user_id == user.id,
@@ -299,67 +244,9 @@ def _lock_account_after_failed_logins(
     _remove_open_email_verifications(db, user)
     db.flush()
     verification = create_email_verification(db, user)
-    confirm_link = _build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
-        f"{confirm_link}\n\n"
-        "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
-        <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
+    
     # Mail hier synchron versenden, da anschliessend eine HTTPException geworfen wird und BackgroundTasks sonst nicht laufen.
-    send_email(
-        subject=subject,
-        to_address=user.email,
-        html_body=html_body,
-        text_body=text_body,
-    )
-
-
-def _build_password_reset_link(token: str) -> str:
-    separator = "&" if "?" in PASSWORD_RESET_URL else "?"
-    return f"{PASSWORD_RESET_URL}{separator}token={token}"
-
-
-def _queue_password_reset_email(
-    background_tasks: BackgroundTasks,
-    user: User,
-    token: PasswordResetToken,
-) -> None:
-    reset_link = _build_password_reset_link(token.token)
-    subject = "Passwort zuruecksetzen"
-
-    text_body = (
-        f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"du hast eine Zuruecksetzung deines Passworts angefordert. Nutze den folgenden Link, um ein neues Passwort festzulegen:\n"
-        f"{reset_link}\n\n"
-        "Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
-    )
-
-    html_body = f"""
-        <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>du hast eine Zuruecksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort festzulegen:</p>
-        <p><a href="{reset_link}" target="_blank">Passwort jetzt zuruecksetzen</a></p>
-        <p>Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
-    """.strip()
-
-    background_tasks.add_task(
-        send_email,
-        subject=subject,
-        to_address=user.email,
-        html_body=html_body,
-        text_body=text_body,
-    )
+    send_confirmation_email_sync(user, verification)
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -435,7 +322,7 @@ def register_user(
 
     if confirmation_required:
         verification = create_email_verification(db, user)
-        _queue_confirmation_email(background_tasks, user, verification)
+        queue_confirmation_email(background_tasks, user, verification)
 
     return UserOut.from_orm_user(user)
 
@@ -492,10 +379,10 @@ def login(
         user.failed_login_attempts = 0
         db.commit()
 
-    #Bei mehrfacher Anmeldung alte Sessions loeschen, bevor eine neue Session geoeffent wird
+    # Bei mehrfacher Anmeldung alte Sessions loeschen, bevor eine neue Session geoeffent wird
     consume_active_sessions(db, user.id)
 
-    #Session anlegen
+    # Session anlegen
     session_entry = create_session(db, user.id)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
@@ -583,9 +470,10 @@ def resend_confirmation(
     except RuntimeError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
 
-    _queue_confirmation_email(background_tasks, user, verification)
+    queue_confirmation_email(background_tasks, user, verification)
 
     return {"message": "Bestaetigungs-E-Mail wurde erneut gesendet."}
+
 
 @router.post("/forgot-password")
 def forgot_password(
@@ -605,8 +493,9 @@ def forgot_password(
     except RuntimeError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
 
-    _queue_password_reset_email(background_tasks, user, token_row)
+    queue_password_reset_email(background_tasks, user, token_row)
     return {"success": True}
+
 
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_session)):
@@ -619,7 +508,7 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_sess
     user.hashed_password = hash_password(payload.new_password)
     user.failed_login_attempts = 0
     user.is_active = True
-    #ist noetig, falls der user sich entscheidet sein passwort zurueckzusetzen anstatt mail zu bestaetigen
+    # ist noetig, falls der user sich entscheidet sein passwort zurueckzusetzen anstatt mail zu bestaetigen
     _remove_open_email_verifications(db, user)
     consume_active_sessions(db, user.id)
     db.commit()
