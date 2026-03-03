@@ -144,6 +144,42 @@ class RoomDetailResponse(BaseModel):
     bookable_reason: str | None = None
     upcoming_bookings: List[RoomUpcomingBooking]
 
+class RoomCreateIn(BaseModel):
+    code: str
+    building_code: str
+    floor: int
+    room_number: int
+    capacity: int
+    status: Literal["buchbar", "reserviert", "gesperrt", "wartung"] = "buchbar"
+    has_beamer: bool = True
+    has_hdmi: bool = True
+    has_hybrid: bool = False
+    name: str | None = None
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        normalized = (value or "").strip().upper()
+        if not normalized:
+            raise ValueError("Raumcode darf nicht leer sein.")
+        return normalized
+
+    @field_validator("building_code")
+    @classmethod
+    def validate_building_code(cls, value: str) -> str:
+        normalized = (value or "").strip().upper()
+        if not normalized:
+            raise ValueError("Gebäudecode darf nicht leer sein.")
+        return normalized
+
+    @field_validator("capacity")
+    @classmethod
+    def validate_capacity(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("Kapazität muss größer als 0 sein.")
+        return value
+
 
 class BookingInviteIn(BaseModel):
     email: EmailStr

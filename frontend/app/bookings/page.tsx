@@ -167,7 +167,10 @@ export default function BookingsPage() {
           throw new Error(body?.detail || "Buchungen konnten nicht geladen werden.")
         }
         const data = await bookingsRes.json()
+        const adminRoles = (mePayload.roles ?? []).map((role: string) => role.toLowerCase())
+        const isPrivilegedViewer = adminRoles.some((role: string) => PRIVILEGED_ROLES.has(role))
         const filtered = (data?.bookings ?? []).filter((b: BookingItem) => {
+          if (isPrivilegedViewer) return true
           const isOwner = b.owner_id === mePayload.id
           if (isOwner) return true
           if (!b.participant_status) return false
@@ -269,6 +272,8 @@ export default function BookingsPage() {
     return Array.from(new Set(matches.map((m) => m.trim().toLowerCase())))
   }
 
+  const isBookingPast = (booking: BookingItem) => new Date(booking.end_time).getTime() < Date.now()
+
   const markBooking = (updated: BookingItem) => {
     setBookings((prev) => {
       const exists = prev.some((entry) => entry.booking_id === updated.booking_id)
@@ -294,7 +299,10 @@ export default function BookingsPage() {
       throw new Error(body?.detail || "Buchungen konnten nicht aktualisiert werden.")
     }
     const data = await res.json()
+    const viewerRoles = (me.roles ?? []).map((role) => role.toLowerCase())
+    const isPrivilegedViewer = viewerRoles.some((role) => PRIVILEGED_ROLES.has(role))
     const filtered = (data?.bookings ?? []).filter((b: BookingItem) => {
+      if (isPrivilegedViewer) return true
       const isOwner = b.owner_id === me.id
       if (isOwner) return true
       if (!b.participant_status) return false
@@ -661,6 +669,14 @@ export default function BookingsPage() {
     textOverride?: string,
     applySeriesOverride?: boolean,
   ) => {
+    if (!booking.recurrence_id && isBookingPast(booking)) {
+      toast({
+        title: "Nicht möglich",
+        description: "Für vergangene Buchungen können keine Teilnehmer mehr eingeladen werden.",
+        variant: "destructive",
+      })
+      return
+    }
     const textToUse = typeof textOverride === "string" ? textOverride : inviteText
     const applySeriesFlag =
       typeof applySeriesOverride === "boolean" ? applySeriesOverride : inviteApplySeries
@@ -936,7 +952,7 @@ export default function BookingsPage() {
                     )}
                   </Button>
                 )}
-                {isOwner && (
+                {isOwner && !isPast && (
                   <Button
                     size="sm"
                     className="bg-blue-600 text-white hover:bg-blue-700"
@@ -1161,7 +1177,7 @@ export default function BookingsPage() {
                     )}
                   </Button>
                 )}
-                {isOwner && (
+                {isOwner && !isPast && (
                   <Button
                     size="sm"
                     className="bg-blue-600 text-white hover:bg-blue-700"
@@ -1424,7 +1440,7 @@ export default function BookingsPage() {
                     <p className="text-xs text-muted-foreground">Keine Einladungen vorhanden.</p>
                   )}
                 </div>
-                {canEditBooking(detailBooking) && !detailBooking.recurrence_id && (
+                {canEditBooking(detailBooking) && !detailBooking.recurrence_id && !isBookingPast(detailBooking) && (
                   <div className="space-y-2">
                     <Label>Weitere Teilnehmer einladen</Label>
                     <p className="text-xs text-muted-foreground">

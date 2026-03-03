@@ -10,21 +10,16 @@ from backend.app.models import (
     RoomListResponse,
     RoomDetailResponse,
     BuildingHoursOut,
+    RoomCreateIn,
 )
 from backend.app.constants import CANCELLED_BOOKING_STATES, LOCAL_TZ, UNBOOKABLE_ROOM_STATES
-from backend.app.auth.router import optional_session
+from backend.app.auth.router import optional_session, require_session
+from backend.app.auth.permissions import check_roles, require_roles
 
 router = APIRouter()
 
-
-def _user_roles(user_obj: User | None) -> set[str]:
-    roles: set[str] = set()
-    if not user_obj:
-        return roles
-    for role in user_obj.roles:
-        if role and role.name:
-            roles.add(role.name.strip().lower())
-    return roles
+def _ensure_admin(user_obj: User) -> None:
+    require_roles(user_obj, {"admin"}, "Nur Admins dürfen Räume verwalten.")
 
 
 @router.get("/", response_model=RoomListResponse)
@@ -56,6 +51,38 @@ def list_rooms( #Filter der Räume - Übergabe
     #Abfrage mit übergebenen Filtern wird in der DB ausgeführt und als RoomList zurückgegeben
     rooms = query.order_by(Room.building_code, Room.floor, Room.room_number).all()
     return RoomListResponse(rooms=[RoomOut.model_validate(room, from_attributes=True) for room in rooms])
+
+
+@router.post("/", response_model=RoomOut, status_code=status.HTTP_201_CREATED)
+def create_room(
+    payload: RoomCreateIn,
+    session_info: tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    _ensure_admin(user)
+
+    existing = db.query(Room).filter(Room.code == payload.code).first()
+    if existing:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ein Raum mit diesem Code existiert bereits.")
+
+    room = Room(
+        code=payload.code,
+        building_code=payload.building_code,
+        floor=payload.floor,
+        room_number=payload.room_number,
+        capacity=payload.capacity,
+        status=payload.status,
+        has_beamer=payload.has_beamer,
+        has_hdmi=payload.has_hdmi,
+        has_hybrid=payload.has_hybrid,
+        name=payload.name,
+        description=payload.description,
+    )
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return RoomOut.model_validate(room, from_attributes=True)
 
 #Beim Klick auf Details wird der URL den Raum-Code übergeben, die API-Route übergibt dann den Code und hier wird dann die jeweilige Abfrage ausgeführt
 @router.get("/{code}", response_model=RoomDetailResponse)
@@ -97,6 +124,35 @@ def get_room(
         bookable_reason=bookable_reason,
         upcoming_bookings=upcoming_bookings,
     )
+
+
+@router.delete("/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_room(
+    code: str,
+    session_info: tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    _ensure_admin(user)
+
+    room = db.query(Room).filter(Room.code == code).first()
+    if not room:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Raum wurde nicht gefunden.")
+
+    has_bookings = (
+        db.query(RoomBooking.booking_id)
+        .filter(RoomBooking.room_id == room.room_id)
+        .first()
+        is not None
+    )
+    if has_bookings:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Raum kann nicht gelöscht werden, da bereits Buchungen existieren.",
+        )
+
+    db.delete(room)
+    db.commit()
 
 
 def _default_hours_for_weekday(weekday: int) -> tuple[time, time] | None:
@@ -242,8 +298,7 @@ def _build_week_bookings(
         .all()
     )
 
-    viewer_roles = _user_roles(current_user)
-    viewer_is_privileged = bool({"admin"} & viewer_roles)
+    viewer_is_privileged = check_roles(current_user, {"admin"})
     upcoming = []
     for booking in entries:
         start = _convert_to_local(booking.start_time)

@@ -98,14 +98,14 @@ export default function PlannerClient({
     const cleaned = plannerDays.map((day) => ({
       ...day,
       entries: day.entries.filter(
-        (e) => e.owner_id === viewerId || e.participant_status === "accepted",
+        (e) => (isAdmin ? true : e.owner_id === viewerId || e.participant_status === "accepted"),
       ),
     }))
     setDays(cleaned)
     setSelected(null)
     setSelectedIds(new Set())
     setSelectionMode(false)
-  }, [plannerDays, viewerId])
+  }, [plannerDays, viewerId, isAdmin])
 
   useEffect(() => {
     const handleRemoved = (event: Event) => {

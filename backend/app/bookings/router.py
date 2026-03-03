@@ -28,6 +28,7 @@ from backend.app.models import (
     JoinBookingsResponse,
 )
 from backend.app.auth.router import require_session
+from backend.app.auth.permissions import check_roles, get_user_roles
 from backend.app.constants import (
     BOOKING_INVITE_STATUSES,
     BOOKING_STATUSES,
@@ -46,15 +47,6 @@ router = APIRouter()
 
 PRIVILEGED_OVERRIDE_ROLES = {"prof", "faculty", "admin"}
 EMAIL_SENDER_NAME = "CampusSpace Team"
-
-#Hinterlegte Berechtigungen des Users zurückgeben (in Kleinbuchstaben vereinheitlicht)
-def _user_roles(user: User) -> set[str]:
-    normalized_roles = set()
-    for role in user.roles:
-        if not role or not role.name:
-            continue
-        normalized_roles.add(role.name.strip().lower())
-    return normalized_roles
 
 #Sicherstellen, dass der Raum buchbar ist
 def _ensure_room_bookable(room: Room) -> None:
@@ -171,7 +163,7 @@ def _ensure_no_overlap_for_user_student(
     end_time: datetime,
     ignore_booking_id: UUID | None = None,
 ) -> None:
-    if "student" not in _user_roles(user):
+    if not check_roles(user, {"student"}):
         return
     query = (
         db.query(RoomBooking)
@@ -194,7 +186,7 @@ def _ensure_student_active_booking_limit(
     user: User,
     ignore_booking_id: UUID | None = None,
 ) -> None:
-    if "student" not in _user_roles(user):
+    if not check_roles(user, {"student"}):
         return
     query = (
         db.query(RoomBooking)
@@ -213,7 +205,7 @@ def _ensure_student_active_booking_limit(
 
 # Ob User die Rechte hat bereits vorhande Buchungen zu "überschreiben/stornieren"
 def _has_override_privileges(user: User) -> bool:
-    return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
+    return check_roles(user, PRIVILEGED_OVERRIDE_ROLES)
 
 # Stornieren von Buchungen und zugehörigen Einladungen
 def _cancel_booking(booking: RoomBooking, new_status: str | None = None) -> None:
@@ -231,7 +223,7 @@ def _validate_invites_for_user(
     db: Session,
     owner_email: str,
 ) -> tuple[list[RoomBookingInvite], list[str]]:
-    roles = _user_roles(acting_user)
+    roles = get_user_roles(acting_user)
     normalized_invites: list[RoomBookingInvite] = []
     skipped_emails: list[str] = []
     seen_emails: set[str] = set()
@@ -264,7 +256,7 @@ def _validate_invites_for_user(
                 continue
             invitee = db.query(User).filter(User.email == target_email).first()
             if invitee:
-                if "student" not in _user_roles(invitee):
+                if not check_roles(invitee, {"student"}):
                     skipped_emails.append(target_email)
                     continue
                 seen_emails.add(target_email)
@@ -284,7 +276,7 @@ def _validate_invites_for_user(
 def _can_edit_booking(user: User, booking: RoomBooking) -> bool:
     if booking.user_id == user.id:
         return True
-    return bool(PRIVILEGED_OVERRIDE_ROLES & _user_roles(user))
+    return check_roles(user, PRIVILEGED_OVERRIDE_ROLES)
 
 
 def _can_view_booking(user: User, booking: RoomBooking) -> bool:
@@ -462,7 +454,7 @@ def _cancel_conflicting_bookings_for_override(
 
     # Ermitteln welche Buchungen sich überschneiden und filtern, ob Konflikte durch priviligierte Nutzer z.B. prof. entstehen 
     for entry in overlapping:
-        entry_roles = _user_roles(entry.user) if entry.user else set()
+        entry_roles = get_user_roles(entry.user) if entry.user else set()
         if PRIVILEGED_OVERRIDE_ROLES & entry_roles:
             protected_conflicts.append(entry)
         else:
@@ -520,7 +512,7 @@ def _sync_room_status(db: Session, room: Room) -> None:
 #Sicherstellen von Rollenbasierten Limits (z.B. max. Buchungsdauer für Studenten) + Überprüfung der Teilnehmerzahl und Raumkapazität
 def _apply_role_limits(user: User, max_participants: int, start_time: datetime, end_time: datetime, room: Room) -> None:
     duration_hours = (end_time - start_time).total_seconds() / 3600
-    roles = _user_roles(user)
+    roles = get_user_roles(user)
     if "student" in roles and duration_hours > STUDENT_MAX_DURATION_HOURS:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -669,7 +661,7 @@ def create_booking(
             "Vergangene Zeiträume können nicht mehr gebucht werden.",
         )
 
-    roles = _user_roles(user)
+    roles = get_user_roles(user)
     if "student" in roles and payload.group_type == "course":
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -792,7 +784,7 @@ def create_booking(
 
 # Prüfung ob User Rollen mit erweiterte Einsichtsrechte hat (z.B. Student kann nur eigene Buchungen sehen, Admin und Facil. alle!)
 def _can_view_all(user: User) -> bool:
-    return bool({"admin", "faculty", "prof"} & _user_roles(user))
+    return check_roles(user, {"admin", "faculty", "prof"})
 
 # Route zum Auflisten der Buchungen
 # Filtermöglichkeit gesetzt, muss noch im frontend angepasst werden
@@ -1050,7 +1042,7 @@ def add_invites_to_booking(
     owner_email = _normalize_email(user.email)
     normalized_invites, skipped_initial = _validate_invites_for_user(payload.invites, user, db, owner_email)
     if not normalized_invites and skipped_initial:
-        is_student = "student" in _user_roles(user)
+        is_student = check_roles(user, {"student"})
         hs_skipped = any(email.endswith("@hs-bochum.de") for email in skipped_initial)
         if is_student and hs_skipped:
             raise HTTPException(
@@ -1504,7 +1496,7 @@ def join_public_booking(
     db: Session = Depends(get_session),
 ):
     _, user = session_info
-    roles = _user_roles(user)
+    roles = get_user_roles(user)
     normalized_email = _normalize_email(user.email)
     booking = (
         db.query(RoomBooking)

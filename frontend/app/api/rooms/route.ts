@@ -15,3 +15,25 @@ export async function GET(req: Request) {
   const data = await response.json().catch(() => null)
   return NextResponse.json(data, { status: response.status })
 }
+
+export async function POST(req: Request) {
+  const target = `${BACKEND_API_URL}/rooms`
+  const headers = new Headers()
+  req.headers.forEach((value, key) => {
+    if (key.toLowerCase() === "host") {
+      return
+    }
+    headers.set(key, value)
+  })
+
+  const response = await fetch(target, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "include",
+    headers,
+    body: await req.text(),
+  })
+
+  const data = await response.json().catch(() => null)
+  return NextResponse.json(data, { status: response.status })
+}
