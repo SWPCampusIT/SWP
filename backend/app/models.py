@@ -3,7 +3,7 @@ from uuid import UUID
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, field_validator, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, field_validator, Field, ConfigDict, model_validator
 
 from backend.app.auth.password_policy import validate_password_strength
 
@@ -63,6 +63,24 @@ class MeResponse(BaseModel):
     email: EmailStr
     roles: List[str]
 
+class AdminUserOut(BaseModel):
+    id: int
+    email: EmailStr
+    first_name: str | None = None
+    last_name: str | None = None
+    roles: List[str]
+    is_active: bool
+    is_banned: bool
+
+
+class AdminUserListResponse(BaseModel):
+    users: List[AdminUserOut]
+
+
+class AdminUserUpdateRequest(BaseModel):
+    roles: List[str] | None = None
+    is_banned: bool | None = None
+
 class ResendConfirmationRequest(BaseModel):
     email: EmailStr
 
@@ -117,6 +135,52 @@ class BuildingHoursOut(BaseModel):
     open_time: str
     close_time: str
 
+
+class BuildingHourIn(BaseModel):
+    weekday: int
+    open_time: str
+    close_time: str
+
+    @field_validator("weekday")
+    @classmethod
+    def validate_weekday(cls, value: int) -> int:
+        if value < 1 or value > 7:
+            raise ValueError("wochentag muss zwischen 1 und 7 liegen.")
+        return value
+
+
+class BuildingCreateRequest(BaseModel):
+    building_code: str
+    hours: List[BuildingHourIn] = Field(default_factory=list)
+
+    @field_validator("building_code")
+    @classmethod
+    def validate_building_code(cls, value: str) -> str:
+        normalized = (value or "").strip().upper()
+        if not normalized:
+            raise ValueError("Gebäudecode darf nicht leer sein.")
+        return normalized
+
+
+class BuildingUpdateRequest(BaseModel):
+    hours: List[BuildingHourIn] = Field(default_factory=list)
+
+
+class BuildingOut(BaseModel):
+    building_code: str
+    room_count: int
+    hours: List[BuildingHoursOut]
+
+
+class BuildingListResponse(BaseModel):
+    buildings: List[BuildingOut]
+
+
+class BuildingDeleteResponse(BaseModel):
+    building_code: str
+    deleted_rooms: int
+    deleted_bookings: int
+
 class RoomAvailabilitySlot(BaseModel):
     start_time: str
     end_time: str
@@ -143,6 +207,13 @@ class RoomDetailResponse(BaseModel):
     is_bookable: bool
     bookable_reason: str | None = None
     upcoming_bookings: List[RoomUpcomingBooking]
+
+
+class RoomAvailabilitySearchResponse(BaseModel):
+    date: str
+    start_time: str
+    end_time: str
+    room_codes: List[str]
 
 class RoomCreateIn(BaseModel):
     code: str
@@ -179,6 +250,14 @@ class RoomCreateIn(BaseModel):
         if value <= 0:
             raise ValueError("Kapazität muss größer als 0 sein.")
         return value
+
+    @model_validator(mode="after")
+    def validate_code_prefix_matches_building(self):
+        if self.code and self.building_code and not self.code.startswith(self.building_code):
+            raise ValueError(
+                f"Raumcode muss mit dem Gebäudecode beginnen (z. B. {self.building_code}...)."
+            )
+        return self
 
 
 class BookingInviteIn(BaseModel):

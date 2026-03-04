@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Clock, MapPin, Monitor, Users, Wifi, Bookmark, Share2 } from "lucide-react"
+import { Clock, MapPin, Monitor, Users, Wifi } from "lucide-react"
 import RoomBookingForm from "@/components/room-booking-form"
 import WeekPicker from "@/components/week-picker"
 
@@ -277,16 +277,6 @@ export default async function RoomDetailPage({
           {!isBookable && isHardBlocked && (
             <p className="text-red-600 text-sm mt-2">{bookableReason ?? "Dieser Raum ist aktuell nicht buchbar."}</p>
           )}
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="icon">
-            <Bookmark className="h-5 w-5" />
-            <span className="sr-only">Als Favorit speichern</span>
-          </Button>
-          <Button variant="outline" size="icon">
-            <Share2 className="h-5 w-5" />
-            <span className="sr-only">Teilen</span>
-          </Button>
         </div>
       </div>
 

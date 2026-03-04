@@ -660,7 +660,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
            />
 
           <Button type="button" variant="outline" onClick={addBulkInvites}>
-            Mehrere hinzufuegen
+            Mehrere hinzufügen
           </Button>
         </div>
         {inviteEmail && suggestions.length > 0 && (

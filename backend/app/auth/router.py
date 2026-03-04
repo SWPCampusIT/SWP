@@ -6,9 +6,10 @@ from pathlib import Path
 from typing import Tuple
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Response, status
 from passlib.context import CryptContext
 from requests import RequestException
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,9 @@ from backend.db.session import get_session
 from backend.db.models import PasswordResetToken, EmailVerification, ProfessorValidation, Role, User, UserRole, UserSession
 from backend.app.role_validation.professor_sync import sync_professor_table
 from backend.app.models import (
+    AdminUserListResponse,
+    AdminUserOut,
+    AdminUserUpdateRequest,
     LoginRequest,
     LoginResponse,
     MeResponse,
@@ -25,6 +29,7 @@ from backend.app.models import (
     UserCreate,
     UserOut,
 )
+from backend.app.auth.permissions import require_roles
 from backend.app.auth.email_confirmation import (
     consume_email_verification,
     create_email_verification,
@@ -513,3 +518,93 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_sess
     consume_active_sessions(db, user.id)
     db.commit()
     return {"success": True}
+
+
+@router.get("/admin/users", response_model=AdminUserListResponse)
+def list_users_for_admin(
+    q: str | None = Query(default=None, min_length=2, max_length=100),
+    limit: int = Query(default=10, ge=1, le=30),
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, acting_user = session_info
+    require_roles(acting_user, {"admin"}, "Nur Admins dürfen Nutzer verwalten.")
+
+    search = (q or "").strip().lower()
+    if not search:
+        return AdminUserListResponse(users=[])
+
+    pattern = f"%{search}%"
+    users = (
+        db.query(User)
+        .filter(
+            or_(
+                func.lower(User.email).like(pattern),
+                func.lower(User.first_name).like(pattern),
+                func.lower(User.last_name).like(pattern),
+            )
+        )
+        .order_by(User.email.asc())
+        .limit(limit)
+        .all()
+    )
+    return AdminUserListResponse(
+        users=[
+            AdminUserOut(
+                id=user.id,
+                email=user.email,
+                first_name=user.first_name,
+                last_name=user.last_name,
+                roles=[role.name for role in user.roles],
+                is_active=bool(user.is_active),
+                is_banned=bool(user.is_banned),
+            )
+            for user in users
+        ]
+    )
+
+
+@router.patch("/admin/users/{user_id}", response_model=AdminUserOut)
+def update_user_for_admin(
+    user_id: int,
+    payload: AdminUserUpdateRequest,
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, acting_user = session_info
+    require_roles(acting_user, {"admin"}, "Nur Admins dürfen Nutzer verwalten.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nutzer wurde nicht gefunden.")
+
+    if payload.roles is not None:
+        normalized_roles = sorted({(role or "").strip().lower() for role in payload.roles if role and role.strip()})
+        if not normalized_roles:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mindestens eine Rolle ist erforderlich.")
+        if acting_user.id == user.id and "admin" not in normalized_roles:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Du kannst dir die Admin-Rolle nicht selbst entziehen.")
+
+        user.roles.clear()
+        for role_name in normalized_roles:
+            role = _get_or_create_role(db, role_name, None)
+            user.roles.append(role)
+
+    if payload.is_banned is not None:
+        if acting_user.id == user.id and payload.is_banned:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Du kannst dich nicht selbst sperren.")
+        user.is_banned = payload.is_banned
+        if payload.is_banned:
+            consume_active_sessions(db, user.id)
+
+    db.commit()
+    db.refresh(user)
+    return AdminUserOut(
+        id=user.id,
+        email=user.email,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        roles=[role.name for role in user.roles],
+        is_active=bool(user.is_active),
+        is_banned=bool(user.is_banned),
+    )

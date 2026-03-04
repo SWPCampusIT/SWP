@@ -1,14 +1,21 @@
 from datetime import datetime, time, timedelta, date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from backend.db.session import get_session
 from backend.db.models import Room, BuildingHours, RoomBooking, User
 from backend.app.models import (
+    BuildingCreateRequest,
+    BuildingDeleteResponse,
+    BuildingListResponse,
+    BuildingOut,
+    BuildingUpdateRequest,
     RoomOut,
     RoomListResponse,
     RoomDetailResponse,
+    RoomAvailabilitySearchResponse,
     BuildingHoursOut,
     RoomCreateIn,
 )
@@ -17,10 +24,100 @@ from backend.app.auth.router import optional_session, require_session
 from backend.app.bookings.policy import BookingPolicy
 
 router = APIRouter()
+REQUIRED_BUILDINGS_WITH_DEFAULT_HOURS = {"L", "W", "X"}
 
 def _ensure_admin(user_obj: User) -> None:
     policy = BookingPolicy(user_obj)
     policy.check_admin_permissions()
+
+
+def _normalize_building_code(value: str) -> str:
+    return (value or "").strip().upper()
+
+
+def _parse_hour_rows(payload_hours):
+    seen_weekdays: set[int] = set()
+    parsed: list[tuple[int, time, time]] = []
+    for entry in payload_hours:
+        if entry.weekday in seen_weekdays:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Jeder Wochentag darf nur einmal vorkommen.")
+        seen_weekdays.add(entry.weekday)
+        try:
+            open_time_value = datetime.strptime(entry.open_time, "%H:%M").time()
+            close_time_value = datetime.strptime(entry.close_time, "%H:%M").time()
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Uhrzeiten müssen im Format HH:MM angegeben werden.")
+        if open_time_value >= close_time_value:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Öffnungszeit muss vor Schließzeit liegen.")
+        parsed.append((entry.weekday, open_time_value, close_time_value))
+    return parsed
+
+
+def _serialize_building(db: Session, building_code: str) -> BuildingOut:
+    code = _normalize_building_code(building_code)
+    room_count = db.query(func.count(Room.room_id)).filter(Room.building_code == code).scalar() or 0
+    hours = (
+        db.query(BuildingHours)
+        .filter(BuildingHours.building_code == code)
+        .order_by(BuildingHours.weekday.asc())
+        .all()
+    )
+    return BuildingOut(
+        building_code=code,
+        room_count=room_count,
+        hours=[
+            BuildingHoursOut(
+                weekday=entry.weekday,
+                open_time=entry.open_time.strftime("%H:%M"),
+                close_time=entry.close_time.strftime("%H:%M"),
+            )
+            for entry in hours
+        ],
+    )
+
+
+def _default_building_hours_rows() -> list[tuple[int, time, time]]:
+    rows: list[tuple[int, time, time]] = []
+    for weekday in range(1, 7):
+        rows.append((weekday, time(hour=6, minute=0), time(hour=18, minute=0)))
+    return rows
+
+
+def _next_building_hours_id(db: Session) -> int:
+    current_max = db.query(func.max(BuildingHours.id)).scalar()
+    return int(current_max or 0) + 1
+
+
+def ensure_required_buildings_exist(db: Session) -> None:
+    defaults = _default_building_hours_rows()
+    next_id = _next_building_hours_id(db)
+    for code in sorted(REQUIRED_BUILDINGS_WITH_DEFAULT_HOURS):
+        existing_weekdays = {
+            int(weekday)
+            for (weekday,) in (
+                db.query(BuildingHours.weekday)
+                .filter(func.upper(func.trim(BuildingHours.building_code)) == code)
+                .all()
+            )
+        }
+        for weekday, open_time_value, close_time_value in defaults:
+            if weekday in existing_weekdays:
+                continue
+            db.add(
+                BuildingHours(
+                    id=next_id,
+                    building_code=code,
+                    weekday=weekday,
+                    open_time=open_time_value,
+                    close_time=close_time_value,
+                )
+            )
+            next_id += 1
+    db.commit()
+
+
+def _ensure_required_buildings_exist(db: Session) -> None:
+    ensure_required_buildings_exist(db)
 
 
 @router.get("/", response_model=RoomListResponse)
@@ -62,14 +159,28 @@ def create_room(
 ):
     _, user = session_info
     _ensure_admin(user)
+    _ensure_required_buildings_exist(db)
 
     existing = db.query(Room).filter(Room.code == payload.code).first()
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ein Raum mit diesem Code existiert bereits.")
 
+    building_code = _normalize_building_code(payload.building_code)
+    has_building_hours = (
+        db.query(BuildingHours.id)
+        .filter(BuildingHours.building_code == building_code)
+        .first()
+        is not None
+    )
+    if not has_building_hours:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Gebäude existiert nicht in den Gebäudezeiten. Bitte zuerst Gebäudezeiten anlegen.",
+        )
+
     room = Room(
         code=payload.code,
-        building_code=payload.building_code,
+        building_code=building_code,
         floor=payload.floor,
         room_number=payload.room_number,
         capacity=payload.capacity,
@@ -84,6 +195,235 @@ def create_room(
     db.commit()
     db.refresh(room)
     return RoomOut.model_validate(room, from_attributes=True)
+
+
+@router.get("/buildings", response_model=BuildingListResponse)
+def list_buildings(
+    db: Session = Depends(get_session),
+):
+    _ensure_required_buildings_exist(db)
+    hour_codes = {code for (code,) in db.query(BuildingHours.building_code).distinct().all() if code}
+    codes = sorted({_normalize_building_code(code) for code in hour_codes})
+    return BuildingListResponse(buildings=[_serialize_building(db, code) for code in codes])
+
+
+@router.get("/availability", response_model=RoomAvailabilitySearchResponse)
+def search_room_availability(
+    start_time: str = Query(..., description="Startzeit im Format HH:MM"),
+    end_time: str = Query(..., description="Endzeit im Format HH:MM"),
+    date_value: str | None = Query(default=None, alias="date", description="Optionales Datum YYYY-MM-DD"),
+    db: Session = Depends(get_session),
+):
+    try:
+        start_time_value = datetime.strptime(start_time, "%H:%M").time()
+        end_time_value = datetime.strptime(end_time, "%H:%M").time()
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Uhrzeiten müssen im Format HH:MM angegeben werden.")
+    if end_time_value <= start_time_value:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach Startzeit liegen.")
+
+    if date_value:
+        try:
+            target_date = datetime.strptime(date_value, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültiges Datum. Erwartet: YYYY-MM-DD.")
+    else:
+        target_date = datetime.now(LOCAL_TZ).date()
+
+    weekday = target_date.isoweekday()
+    request_start = _combine_with_date(target_date, start_time_value)
+    request_end = _combine_with_date(target_date, end_time_value)
+
+    candidate_rooms = db.query(Room).filter(Room.status.notin_(UNBOOKABLE_ROOM_STATES)).all()
+    if not candidate_rooms:
+        return RoomAvailabilitySearchResponse(
+            date=target_date.isoformat(),
+            start_time=start_time,
+            end_time=end_time,
+            room_codes=[],
+        )
+
+    building_codes = {_normalize_building_code(room.building_code) for room in candidate_rooms if room.building_code}
+    building_hours_rows = (
+        db.query(BuildingHours)
+        .filter(BuildingHours.weekday == weekday)
+        .filter(func.upper(func.trim(BuildingHours.building_code)).in_(building_codes))
+        .all()
+    )
+    hours_map: dict[str, BuildingHours] = {
+        _normalize_building_code(entry.building_code): entry for entry in building_hours_rows
+    }
+
+    within_hours_room_ids: list = []
+    for room in candidate_rooms:
+        normalized_code = _normalize_building_code(room.building_code)
+        day_hours = hours_map.get(normalized_code)
+        if day_hours:
+            open_dt = _combine_with_date(target_date, day_hours.open_time)
+            close_dt = _combine_with_date(target_date, day_hours.close_time)
+        else:
+            fallback = _default_hours_for_weekday(weekday)
+            if not fallback:
+                continue
+            open_dt = _combine_with_date(target_date, fallback[0])
+            close_dt = _combine_with_date(target_date, fallback[1])
+        if request_start < open_dt or request_end > close_dt:
+            continue
+        within_hours_room_ids.append(room.room_id)
+
+    if not within_hours_room_ids:
+        return RoomAvailabilitySearchResponse(
+            date=target_date.isoformat(),
+            start_time=start_time,
+            end_time=end_time,
+            room_codes=[],
+        )
+
+    occupied_room_ids = {
+        room_id
+        for (room_id,) in (
+            db.query(RoomBooking.room_id)
+            .filter(RoomBooking.room_id.in_(within_hours_room_ids))
+            .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
+            .filter(RoomBooking.start_time < request_end)
+            .filter(RoomBooking.end_time > request_start)
+            .distinct()
+            .all()
+        )
+    }
+
+    available_room_codes = sorted(
+        {
+            room.code
+            for room in candidate_rooms
+            if room.room_id in within_hours_room_ids and room.room_id not in occupied_room_ids
+        }
+    )
+    return RoomAvailabilitySearchResponse(
+        date=target_date.isoformat(),
+        start_time=start_time,
+        end_time=end_time,
+        room_codes=available_room_codes,
+    )
+
+
+@router.post("/buildings", response_model=BuildingOut, status_code=status.HTTP_201_CREATED)
+def create_building(
+    payload: BuildingCreateRequest,
+    session_info: tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    _ensure_admin(user)
+    building_code = _normalize_building_code(payload.building_code)
+
+    exists = (
+        db.query(Room.room_id).filter(Room.building_code == building_code).first() is not None
+        or db.query(BuildingHours.id).filter(BuildingHours.building_code == building_code).first() is not None
+    )
+    if exists:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Gebäude existiert bereits.")
+
+    parsed_hours = _parse_hour_rows(payload.hours)
+    next_id = _next_building_hours_id(db)
+    for weekday, open_time_value, close_time_value in parsed_hours:
+        db.add(
+            BuildingHours(
+                id=next_id,
+                building_code=building_code,
+                weekday=weekday,
+                open_time=open_time_value,
+                close_time=close_time_value,
+            )
+        )
+        next_id += 1
+    db.commit()
+    return _serialize_building(db, building_code)
+
+
+@router.patch("/buildings/{building_code}", response_model=BuildingOut)
+def update_building(
+    building_code: str,
+    payload: BuildingUpdateRequest,
+    session_info: tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    _ensure_admin(user)
+    normalized_code = _normalize_building_code(building_code)
+
+    exists = (
+        db.query(Room.room_id).filter(Room.building_code == normalized_code).first() is not None
+        or db.query(BuildingHours.id).filter(BuildingHours.building_code == normalized_code).first() is not None
+    )
+    if not exists:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gebäude wurde nicht gefunden.")
+
+    parsed_hours = _parse_hour_rows(payload.hours)
+    db.query(BuildingHours).filter(BuildingHours.building_code == normalized_code).delete(synchronize_session=False)
+    next_id = _next_building_hours_id(db)
+    for weekday, open_time_value, close_time_value in parsed_hours:
+        db.add(
+            BuildingHours(
+                id=next_id,
+                building_code=normalized_code,
+                weekday=weekday,
+                open_time=open_time_value,
+                close_time=close_time_value,
+            )
+        )
+        next_id += 1
+    db.commit()
+    return _serialize_building(db, normalized_code)
+
+
+@router.delete("/buildings/{building_code}", response_model=BuildingDeleteResponse)
+def delete_building(
+    building_code: str,
+    force: bool = Query(default=False, description="Wenn true, löscht Räume und Buchungen dieses Gebäudes mit."),
+    session_info: tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    _ensure_admin(user)
+    normalized_code = _normalize_building_code(building_code)
+
+    rooms = db.query(Room).filter(Room.building_code == normalized_code).all()
+    room_ids = [room.room_id for room in rooms]
+    deleted_rooms = len(rooms)
+    deleted_bookings = 0
+    if room_ids:
+        deleted_bookings = (
+            db.query(func.count(RoomBooking.booking_id))
+            .filter(RoomBooking.room_id.in_(room_ids))
+            .scalar()
+            or 0
+        )
+
+    has_hours = db.query(BuildingHours.id).filter(BuildingHours.building_code == normalized_code).first() is not None
+    if not rooms and not has_hours:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gebäude wurde nicht gefunden.")
+
+    if deleted_rooms > 0 and not force:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {
+                "detail": "Gebäude hat noch Räume. Für Löschung bestätige mit force=true.",
+                "deleted_rooms": deleted_rooms,
+                "deleted_bookings": deleted_bookings,
+            },
+        )
+
+    db.query(BuildingHours).filter(BuildingHours.building_code == normalized_code).delete(synchronize_session=False)
+    for room in rooms:
+        db.delete(room)
+    db.commit()
+
+    return BuildingDeleteResponse(
+        building_code=normalized_code,
+        deleted_rooms=deleted_rooms,
+        deleted_bookings=deleted_bookings,
+    )
 
 #Beim Klick auf Details wird der URL den Raum-Code übergeben, die API-Route übergibt dann den Code und hier wird dann die jeweilige Abfrage ausgeführt
 @router.get("/{code}", response_model=RoomDetailResponse)

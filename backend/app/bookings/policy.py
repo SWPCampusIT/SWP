@@ -84,7 +84,7 @@ class BookingPolicy:
 
     def check_active_limit(self, current_count: int):
         limit = self.config.get("max_active_bookings")
-        if limit is not None and current_count >= limit:
+        if limit is not None and current_count > limit:
              raise HTTPException(
                  status.HTTP_400_BAD_REQUEST, 
                  f"Maximale Anzahl aktiver Buchungen ({limit}) erreicht."

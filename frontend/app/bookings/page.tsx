@@ -256,7 +256,7 @@ export default function BookingsPage() {
 
   const canEditBooking = (booking: BookingItem) => {
     if (!me) return false
-    return booking.owner_id === me.id || isPrivileged(me.roles)
+    return (booking.owner_id === me.id || isPrivileged(me.roles)) && !isBookingPast(booking)
   }
 
   const canCancelBooking = (booking: BookingItem) => canEditBooking(booking)
@@ -360,7 +360,7 @@ export default function BookingsPage() {
       }
       const data = await response.json()
       setDetailBooking(data)
-      if (enableEdit) {
+      if (enableEdit && !isBookingPast(data)) {
         prepareEditForm(data)
         setEditMode(true)
       }
@@ -1476,7 +1476,7 @@ export default function BookingsPage() {
                     </Button>
                   </div>
                 )}
-                {canEditBooking(detailBooking) && (
+                {canEditBooking(detailBooking) && !isBookingPast(detailBooking) && (
                   <div className="space-y-3">
                     {!editMode ? (
                       <Button variant="outline" onClick={() => {
