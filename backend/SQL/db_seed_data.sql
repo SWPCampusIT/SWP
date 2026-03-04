@@ -940,7 +940,7 @@ INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, i
 -- Data for Name: sessions; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('LeTBNsFFmo2jvidHTJFJEmGeHiWOp4IbAO46HWzUd9YCz19d9OZQ1pDJIeDSrQnsB8Ov9TkNFqcqnq-ow1L3HA', 1, '2026-03-04 02:08:08.439534+00', '2031-11-16 10:12:17.925289+00', '2026-03-04 02:12:17.925289+00');
+INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('LeTBNsFFmo2jvidHTJFJEmGeHiWOp4IbAO46HWzUd9YCz19d9OZQ1pDJIeDSrQnsB8Ov9TkNFqcqnq-ow1L3HA', 1, '2026-03-04 02:08:08.439534+00', '2031-11-17 00:33:33.27126+00', '2026-03-04 16:33:33.27126+00');
 
 
 --

@@ -640,7 +640,7 @@ def _build_week_bookings(
     )
 
     policy = BookingPolicy(current_user)
-    viewer_is_privileged = policy.can_manage_rooms
+    viewer_is_privileged = policy.can_view_all
     upcoming = []
     for booking in entries:
         start = _convert_to_local(booking.start_time)

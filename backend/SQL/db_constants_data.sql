@@ -1,3 +1,11 @@
+-- Konstante Rollen-Daten
+INSERT INTO public.roles (name, description) VALUES
+    ('student', 'Standardrechte fuer Studierende'),
+    ('faculty', 'Dozierendenrechte'),
+    ('admin', 'Administrationsrechte'),
+    ('prof', '"Professorenrechte"')
+ON CONFLICT (name) DO NOTHING;
+
 --building hours rein laden
 
 INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (1, 'A', 1, '06:00:00', '21:00:00');
@@ -48,6 +56,24 @@ INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_
 INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (46, 'BlueBox', 5, '00:00:00', '24:00:00');
 INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (47, 'BlueBox', 6, '00:00:00', '24:00:00');
 INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (48, 'BlueBox', 7, '00:00:00', '24:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (49, 'L', 1, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (50, 'L', 2, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (51, 'L', 3, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (52, 'L', 4, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (53, 'L', 5, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (54, 'L', 6, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (55, 'W', 1, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (56, 'W', 2, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (57, 'W', 3, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (58, 'W', 4, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (59, 'W', 5, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (60, 'W', 6, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (61, 'X', 1, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (62, 'X', 2, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (63, 'X', 3, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (64, 'X', 4, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (65, 'X', 5, '06:00:00', '18:00:00');
+INSERT INTO public.building_hours (id, building_code, weekday, open_time, close_time) VALUES (66, 'X', 6, '06:00:00', '18:00:00');
 
 -- Räume
 --
