@@ -45,6 +45,7 @@ BOOKING_ROLE_CONFIG = {
         "view_all": True,
         "can_book_courses": True,
         "can_manage_rooms": True,
+        "can_exceed_room_capacity": True,
     },
     "prof": {
         "priority": 50,
@@ -54,6 +55,7 @@ BOOKING_ROLE_CONFIG = {
         "can_invite_external": True,
         "view_all": True,
         "can_book_courses": True,
+        "can_exceed_room_capacity": True,
     },
     "faculty": {
         "priority": 40,
@@ -63,6 +65,7 @@ BOOKING_ROLE_CONFIG = {
         "can_invite_external": True,
         "view_all": True,
         "can_book_courses": True,
+        "can_exceed_room_capacity": True,
     },
     "student": {
         "priority": 10,
@@ -72,5 +75,6 @@ BOOKING_ROLE_CONFIG = {
         "can_invite_external": False,
         "view_all": False,
         "can_book_courses": False,
+        "can_exceed_room_capacity": False,
     },
 }

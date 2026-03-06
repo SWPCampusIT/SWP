@@ -7,22 +7,31 @@ import Image from "next/image";
 import Link from "next/link";
 import { BookOpen, Building2, Calendar, Clock, Users, ArrowRight } from "lucide-react";
 
-// Helper-Funktion für Login-Check
-async function checkIsLoggedIn(): Promise<boolean> {
+type MePayload = {
+  id: number;
+  email: string;
+  roles: string[];
+  first_name?: string | null;
+  last_name?: string | null;
+};
+
+// Helper-Funktion für Session-/Nutzer-Check
+async function getCurrentUser(): Promise<MePayload | null> {
   try {
     const response = await fetch("/api/auth/me", { credentials: "include" });
     if (response.ok) {
-      const payload = await response.json();
-      return !!payload?.email;
+      const payload = (await response.json()) as MePayload;
+      return payload?.email ? payload : null;
     }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 export default function Home() {
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+  const [currentUser, setCurrentUser] = useState<MePayload | null>(null);
+  const [isAuthResolved, setIsAuthResolved] = useState(false);
 
   // Stats-State und UseEffect
   const [stats, setStats] = useState<{
@@ -41,15 +50,22 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    checkIsLoggedIn().then((loggedIn) => {
-      if (active) setIsLoggedIn(loggedIn);
+    getCurrentUser().then((user) => {
+      if (active) {
+        setCurrentUser(user);
+        setIsAuthResolved(true);
+      }
     });
     return () => {
       active = false;
     };
   }, []);
 
-  if (isLoggedIn === null) return null; // Ladezustand
+  if (!isAuthResolved) return null; // Ladezustand
+
+  const isLoggedIn = Boolean(currentUser?.email);
+  const userDisplayName = [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(" ").trim();
+  const loggedInLabel = userDisplayName || currentUser?.email || "Unbekannt";
 
   return (
     <div className="overflow-hidden">
@@ -85,9 +101,9 @@ export default function Home() {
                     disabled
                     size="lg"
                     variant="outline"
-                    className="rounded-xl text-lg px-8 py-6 border-2 cursor-default text-blue-600 bg-blue-50"
+                    className="rounded-xl text-base px-8 py-6 border-2 cursor-default text-blue-600 bg-blue-50"
                   >
-                    Bereits eingeloggt
+                    Eingeloggt als: {loggedInLabel}
                   </Button>
                 ) : (
                   <Button
@@ -370,7 +386,7 @@ export default function Home() {
                       disabled
                       className="w-full bg-blue-100 text-blue-600 rounded-xl py-6 text-lg shadow-lg cursor-default"
                     >
-                      Bereits eingeloggt
+                      Eingeloggt als: {loggedInLabel}
                     </Button>
                   ) : (
                     <Button
@@ -429,7 +445,7 @@ export default function Home() {
                       disabled
                       className="w-full bg-blue-100 text-blue-600 rounded-xl py-6 text-lg shadow-lg cursor-default"
                     >
-                      Bereits eingeloggt
+                      Eingeloggt als: {loggedInLabel}
                     </Button>
                   ) : (
                     <Button
@@ -466,9 +482,9 @@ export default function Home() {
                   disabled
                   size="lg"
                   variant="outline"
-                  className="rounded-xl text-lg px-8 py-6 border-2 cursor-default text-white bg-blue-500 border-white/50"
+                  className="rounded-xl text-base px-8 py-6 border-2 cursor-default text-white bg-blue-500 border-white/50"
                 >
-                  Bereits eingeloggt
+                  Eingeloggt als: {loggedInLabel}
                 </Button>
               ) : (
                 <Button

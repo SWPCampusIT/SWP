@@ -62,6 +62,8 @@ class MeResponse(BaseModel):
     id: int
     email: EmailStr
     roles: List[str]
+    first_name: str | None = None
+    last_name: str | None = None
 
 class AdminUserOut(BaseModel):
     id: int

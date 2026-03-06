@@ -3,6 +3,10 @@ from fastapi import HTTPException, status
 from backend.db.models import User
 from backend.app.constants import BOOKING_ROLE_CONFIG
 
+ROLE_ALIASES = {
+    "fac": "faculty",
+}
+
 
 class BookingPolicy:
     def __init__(self, user: User):
@@ -13,7 +17,13 @@ class BookingPolicy:
     def _get_roles(self):
         if not self.user:
             return set()
-        return {r.name.lower() for r in self.user.roles if r.name}
+        roles = set()
+        for role in self.user.roles:
+            if not role or not role.name:
+                continue
+            normalized = role.name.strip().lower()
+            roles.add(ROLE_ALIASES.get(normalized, normalized))
+        return roles
 
     def _get_config(self):
         # Standard: Student
@@ -55,6 +65,10 @@ class BookingPolicy:
     def can_manage_rooms(self) -> bool:
         """Indicates if the user has administrative rights to manage rooms."""
         return self.config.get("can_manage_rooms", False)
+
+    @property
+    def can_exceed_room_capacity(self) -> bool:
+        return self.config.get("can_exceed_room_capacity", False)
 
     def check_admin_permissions(self):
         """Raises 403 if the user lacks administrative permissions for room management."""

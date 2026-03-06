@@ -14,6 +14,8 @@ import { validatePassword } from "@/lib/password-policy"
 
 export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   //weiterleiten zur nächsten Seite 
   const router = useRouter()
@@ -130,11 +132,34 @@ export default function RegisterPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="register-password">Passwort</Label>
-              <Input id="register-password" name="password" type="password" required />
+              <Input id="register-password" name="password" type={showPassword ? "text" : "password"} required />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto px-0 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? "Passwort verbergen" : "Passwort anzeigen"}
+              </Button>
             </div>
             <div className="space-y-2">
               <Label htmlFor="register-password-repeat">Passwort wiederholen</Label>
-              <Input id="register-password-repeat" name="confirm_password" type="password" required />
+              <Input
+                id="register-password-repeat"
+                name="confirm_password"
+                type={showConfirmPassword ? "text" : "password"}
+                required
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto px-0 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+              >
+                {showConfirmPassword ? "Passwort verbergen" : "Passwort anzeigen"}
+              </Button>
             </div>
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
               {isLoading ? "Registrierung läuft..." : "Registrieren"}

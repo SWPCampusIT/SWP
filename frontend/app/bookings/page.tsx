@@ -66,17 +66,6 @@ type MeInfo = {
   email: string
 }
 
-type EditFormState = {
-  start: string
-  end: string
-  purpose: string
-  description: string
-  groupType: string
-  maxGuests: number
-  cancel: boolean
-  applySeries: boolean
-}
-
 const PRIVILEGED_ROLES = new Set(["admin", "faculty", "prof"])
 
 const BOOKING_STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -97,6 +86,61 @@ const GROUP_TYPE_LABELS: Record<string, string> = {
   private: "Private Gruppe",
 }
 
+const getStudyGroupBadgeMeta = (groupType: string | null | undefined) => {
+  const normalized = (groupType || "").toLowerCase()
+  if (normalized === "public") {
+    return {
+      label: "Lerngruppe",
+      className: "bg-blue-50 text-blue-700 border-blue-200",
+    }
+  }
+  return {
+    label: "Keine Lerngruppe",
+    className: "bg-slate-50 text-slate-700 border-slate-200",
+  }
+}
+
+const getBookingOwnershipBadgeMeta = (booking: BookingItem, viewer: MeInfo | null) => {
+  if (!viewer) {
+    return {
+      label: "Buchung",
+      className: "bg-slate-50 text-slate-700 border-slate-200",
+    }
+  }
+
+  const isOwner = booking.owner_id === viewer.id
+  if (isOwner) {
+    return {
+      label: "Eigene Buchung",
+      className: "bg-sky-50 text-sky-700 border-sky-200",
+    }
+  }
+
+  if (booking.participant_status) {
+    return {
+      label: "Eingeladen",
+      className: "bg-amber-50 text-amber-700 border-amber-200",
+    }
+  }
+
+  const viewerIsPrivileged = (viewer.roles || [])
+    .map((role) => role.toLowerCase())
+    .some((role) => PRIVILEGED_ROLES.has(role))
+
+  if (viewerIsPrivileged) {
+    return {
+      label: "Fremde Buchung",
+      className: "bg-violet-50 text-violet-700 border-violet-200",
+    }
+  }
+
+  return {
+    label: "Buchung",
+    className: "bg-slate-50 text-slate-700 border-slate-200",
+  }
+}
+
+
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<BookingItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -105,9 +149,6 @@ export default function BookingsPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailBooking, setDetailBooking] = useState<BookingItem | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [editMode, setEditMode] = useState(false)
-  const [editForm, setEditForm] = useState<EditFormState | null>(null)
-  const [savingEdit, setSavingEdit] = useState(false)
   const [cancelLoading, setCancelLoading] = useState<string | null>(null)
   const [leaveLoading, setLeaveLoading] = useState<string | null>(null)
   const [inviteText, setInviteText] = useState("")
@@ -345,10 +386,9 @@ export default function BookingsPage() {
     return new Date(earliest)
   }
 
-  const openDetails = async (booking: BookingItem, enableEdit = false) => {
+  const openDetails = async (booking: BookingItem) => {
     setDetailOpen(true)
     setDetailLoading(true)
-    setEditMode(false)
     try {
       const response = await fetch(`/api/bookings/${booking.booking_id}`, {
         cache: "no-store",
@@ -360,109 +400,12 @@ export default function BookingsPage() {
       }
       const data = await response.json()
       setDetailBooking(data)
-      if (enableEdit && !isBookingPast(data)) {
-        prepareEditForm(data)
-        setEditMode(true)
-      }
     } catch (err) {
       setDetailOpen(false)
       const message = err instanceof Error ? err.message : "Details konnten nicht geladen werden."
       toast({ title: "Fehler", description: message, variant: "destructive" })
     } finally {
       setDetailLoading(false)
-    }
-  }
-
-  const prepareEditForm = (booking: BookingItem) => {
-    setEditForm({
-      start: toLocalInput(booking.start_time),
-      end: toLocalInput(booking.end_time),
-      purpose: booking.purpose,
-      description: booking.description ?? "",
-      groupType: booking.group_type,
-      maxGuests: Math.max(booking.max_participants - 1, 0),
-      cancel: false,
-      applySeries: false,
-    })
-  }
-
-  const handleSaveEdit = async () => {
-    if (!detailBooking || !editForm) return
-    const payload: Record<string, unknown> = {}
-    const originalStart = toLocalInput(detailBooking.start_time)
-    const originalEnd = toLocalInput(detailBooking.end_time)
-    if (editForm.start && editForm.start !== originalStart) {
-      payload.start_time = new Date(editForm.start).toISOString()
-    }
-    if (editForm.end && editForm.end !== originalEnd) {
-      payload.end_time = new Date(editForm.end).toISOString()
-    }
-    if (editForm.purpose.trim() !== detailBooking.purpose) {
-      payload.purpose = editForm.purpose.trim()
-    }
-    if ((editForm.description || "") !== (detailBooking.description || "")) {
-      payload.description = editForm.description
-    }
-    if (editForm.groupType !== detailBooking.group_type) {
-      payload.group_type = editForm.groupType
-    }
-    if (editForm.maxGuests !== Math.max(detailBooking.max_participants - 1, 0)) {
-      payload.max_participants = editForm.maxGuests
-    }
-    if (editForm.cancel) {
-      payload.cancel = true
-    }
-    if (detailBooking.recurrence_id && (payload.start_time || payload.end_time) && !editForm.applySeries) {
-      toast({
-        title: "Serie anpassen",
-        description: "Zeitaenderungen sind bei Serien nur fuer die gesamte Serie moeglich.",
-        variant: "destructive",
-      })
-      return
-    }
-    if (detailBooking.recurrence_id && editForm.applySeries) {
-      payload.apply_to_series = true
-    }
-    if (Object.keys(payload).length === 0) {
-      toast({ title: "Keine Änderungen", description: "Bitte nimm zuerst eine Anpassung vor." })
-      return
-    }
-
-    const shouldRefresh = Boolean(payload.apply_to_series)
-    setSavingEdit(true)
-    try {
-      const response = await fetch(`/api/bookings/${detailBooking.booking_id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw new Error(body?.detail || "Buchung konnte nicht aktualisiert werden.")
-      }
-      setDetailBooking(body)
-      if (Array.isArray(body?.series_failures) && body.series_failures.length > 0) {
-        toast({
-          title: "Serie teilweise erweitert",
-          description: `${body.series_failures.length} Termine konnten nicht angelegt werden.`,
-          variant: "destructive",
-        })
-      }
-      markBooking(body)
-      if (shouldRefresh) {
-        const updated = await refreshBookings()
-        const replacement = updated.find((entry) => entry.booking_id === detailBooking.booking_id) || null
-        if (replacement) {
-          setDetailBooking(replacement)
-        }
-      }
-      setEditMode(false)
-      toast({ title: "Gespeichert", description: "Die Buchung wurde aktualisiert." })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Buchung konnte nicht aktualisiert werden."
-      toast({ title: "Fehler", description: message, variant: "destructive" })
-    } finally {
-      setSavingEdit(false)
     }
   }
 
@@ -892,6 +835,8 @@ export default function BookingsPage() {
       minDate.setHours(0, 0, 0, 0)
       return minDate
     })()
+    const studyGroupMeta = getStudyGroupBadgeMeta(primary.group_type)
+    const ownershipMeta = getBookingOwnershipBadgeMeta(primary, me)
     return (
       <Card key={group.id}>
         <CardContent className="p-0">
@@ -915,7 +860,8 @@ export default function BookingsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge className="bg-blue-50 text-blue-700 border-blue-200">Serie</Badge>
+                  <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge>
+                  <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge>
                   {renderStatusBadge(primary)}
                   <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
                     {`${primary.confirmed_participants}/${primary.max_participants} Teilnehmer`}
@@ -965,11 +911,6 @@ export default function BookingsPage() {
                     }
                   >
                     Teilnehmer einladen
-                  </Button>
-                )}
-                {canEdit && !isPast && (
-                  <Button size="sm" variant="outline" onClick={() => openDetails(primary, true)}>
-                    Bearbeiten
                   </Button>
                 )}
                 <Button
@@ -1118,6 +1059,8 @@ export default function BookingsPage() {
     const canCancel = canCancelBooking(booking)
     const canLeave = canLeaveBooking(booking)
     const maxGuestsDisplay = Math.max(booking.max_participants - 1, 0)
+    const studyGroupMeta = getStudyGroupBadgeMeta(booking.group_type)
+    const ownershipMeta = getBookingOwnershipBadgeMeta(booking, me)
 
     return (
       <Card key={booking.booking_id}>
@@ -1136,9 +1079,8 @@ export default function BookingsPage() {
                   </Link>
                 </div>
                 <div className="flex items-center gap-2">
-                  {booking.recurrence_id ? (
-                    <Badge className="bg-blue-50 text-blue-700 border-blue-200">Serie</Badge>
-                  ) : null}
+                  <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge>
+                  <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge>
                   {renderStatusBadge(booking)}
                   <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
                     {`${booking.confirmed_participants}/${booking.max_participants} Teilnehmer`}
@@ -1190,11 +1132,6 @@ export default function BookingsPage() {
                     }
                   >
                     Teilnehmer einladen
-                  </Button>
-                )}
-                {canEdit && !isPast && (
-                  <Button size="sm" variant="outline" onClick={() => openDetails(booking, true)}>
-                    Bearbeiten
                   </Button>
                 )}
                 {canCancel && !isPast && (
@@ -1340,6 +1277,9 @@ export default function BookingsPage() {
               </DialogHeader>
               <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-2">
                 <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className={getBookingOwnershipBadgeMeta(detailBooking, me).className}>
+                    {getBookingOwnershipBadgeMeta(detailBooking, me).label}
+                  </Badge>
                   <Badge variant="outline" className="text-green-800 border-green-200 bg-green-50">
                     {BOOKING_STATUS_LABELS[detailBooking.status.toLowerCase()]?.label ?? detailBooking.status}
                   </Badge>
@@ -1478,121 +1418,7 @@ export default function BookingsPage() {
                 )}
                 {canEditBooking(detailBooking) && !isBookingPast(detailBooking) && (
                   <div className="space-y-3">
-                    {!editMode ? (
-                      <Button variant="outline" onClick={() => {
-                        prepareEditForm(detailBooking)
-                        setEditMode(true)
-                      }}>
-                        Bearbeiten
-                      </Button>
-                    ) : editForm ? (
-                      <div className="space-y-4">
-                        <div className="grid gap-4 md:grid-cols-2">
-                          <div className="space-y-2">
-                            <Label>Start</Label>
-                            <Input
-                              type="datetime-local"
-                              value={editForm.start}
-                              onChange={(event) =>
-                                setEditForm((prev) => (prev ? { ...prev, start: event.target.value } : prev))
-                              }
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label>Ende</Label>
-                            <Input
-                              type="datetime-local"
-                              value={editForm.end}
-                              onChange={(event) =>
-                                setEditForm((prev) => (prev ? { ...prev, end: event.target.value } : prev))
-                              }
-                            />
-                          </div>
-                        </div>
-                        {detailBooking.recurrence_id && (
-                          <div className="flex items-center gap-2">
-                            <input
-                              id="applySeries"
-                              type="checkbox"
-                              checked={editForm.applySeries}
-                              onChange={(event) =>
-                                setEditForm((prev) => (prev ? { ...prev, applySeries: event.target.checked } : prev))
-                              }
-                            />
-                            <Label htmlFor="applySeries">Auf gesamte Serie anwenden</Label>
-                          </div>
-                        )}
-                        <div className="space-y-2">
-                          <Label>Verwendungszweck</Label>
-                          <Input
-                            value={editForm.purpose}
-                            onChange={(event) =>
-                              setEditForm((prev) => (prev ? { ...prev, purpose: event.target.value } : prev))
-                            }
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Beschreibung</Label>
-                          <Textarea
-                            value={editForm.description}
-                            onChange={(event) =>
-                              setEditForm((prev) => (prev ? { ...prev, description: event.target.value } : prev))
-                            }
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Gruppentyp</Label>
-                          <Select
-                            value={editForm.groupType}
-                            onValueChange={(value) =>
-                              setEditForm((prev) => (prev ? { ...prev, groupType: value } : prev))
-                            }
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Bitte wählen" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="private">Private Gruppe</SelectItem>
-                              <SelectItem value="public">Öffentliche Lerngruppe</SelectItem>
-                              <SelectItem value="course">Kursveranstaltung</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Weitere Teilnehmer (ohne dich)</Label>
-                          <Input
-                            type="number"
-                            min={0}
-                            value={editForm.maxGuests}
-                            onChange={(event) =>
-                              setEditForm((prev) =>
-                                prev ? { ...prev, maxGuests: Number(event.target.value) } : prev,
-                              )
-                            }
-                          />
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            id="cancelBooking"
-                            type="checkbox"
-                            checked={editForm.cancel}
-                            onChange={(event) =>
-                              setEditForm((prev) => (prev ? { ...prev, cancel: event.target.checked } : prev))
-                            }
-                          />
-                          <Label htmlFor="cancelBooking">Buchung vollständig stornieren</Label>
-                        </div>
-                        <DialogFooter className="gap-2">
-                          <Button variant="outline" onClick={() => setEditMode(false)} disabled={savingEdit}>
-                            Abbrechen
-                          </Button>
-                          <Button onClick={handleSaveEdit} disabled={savingEdit}>
-                            {savingEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : "Speichern"}
-                          </Button>
-                        </DialogFooter>
-                      </div>
-                    ) : null}
-                    {detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
+                    {detailBooking.recurrence_id && detailBooking.participant_status && (
                       <div className="flex flex-wrap gap-2">
                         {detailBooking.participant_status === "pending" && detailBooking.owner_id !== me?.id && (
                           <Button
@@ -1631,7 +1457,7 @@ export default function BookingsPage() {
                         </Button>
                       </div>
                     )}
-                    {!detailBooking.recurrence_id && detailBooking.participant_status && !editMode && (
+                    {!detailBooking.recurrence_id && detailBooking.participant_status && (
                       <div className="flex flex-wrap gap-2">
                         {detailBooking.participant_status === "pending" && detailBooking.owner_id !== me?.id && (
                           <Button

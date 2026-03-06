@@ -665,7 +665,7 @@ export default function PlannerClient({
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto overflow-y-hidden">
               <div className="min-w-[1100px]">
                 <div className="grid grid-cols-[90px_repeat(7,minmax(0,1fr))] rounded-t-lg border border-b-0 bg-muted/40 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <div className="px-2 py-3 text-center flex flex-col items-center gap-1">

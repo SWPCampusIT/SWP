@@ -1,8 +1,10 @@
 #!/usr/bin/env pwsh
 # -----------------------------------------------------------------------------
-# stop-dev.ps1
+# safe_stop-dev.ps1
 # -----------------------------------------------------------------------------
-# Stoppt lokale Dev-Dienste (Mailpit, Backend, Frontend) und exportiert Seed-Daten.
+# Sicheres Beenden:
+# - Exportiert aktuellen DB-Stand nach backend/SQL/db_seed_data.sql
+# - Stoppt danach alle Dev-Dienste
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -17,7 +19,6 @@ $DbContainerName = if ($env:DB_CONTAINER_NAME) { $env:DB_CONTAINER_NAME } else {
 $DbName          = if ($env:DB_NAME) { $env:DB_NAME } else { 'mydb' }
 $PostgresUser    = if ($env:POSTGRES_SUPERUSER) { $env:POSTGRES_SUPERUSER } else { 'postgres' }
 $PostgresPass    = if ($env:POSTGRES_SUPERPASS) { $env:POSTGRES_SUPERPASS } else { 'postgres' }
-$DbViewerContainer = if ($env:DB_VIEWER_CONTAINER) { $env:DB_VIEWER_CONTAINER } else { 'swp-local-pgweb' }
 
 function Write-Info  { param([string]$Message) Write-Host "[Info] $Message" }
 function Write-Warn  { param([string]$Message) Write-Host "[Warnung] $Message" -ForegroundColor Yellow }
@@ -102,14 +103,6 @@ function Stop-Container {
     }
 }
 
-function Stop-DbViewer {
-    $running = docker ps --format '{{.Names}}' 2>$null | Where-Object { $_ -eq $DbViewerContainer }
-    if ($running) {
-        Write-Info "Stoppe DB-Viewer $DbViewerContainer..."
-        docker stop $DbViewerContainer *> $null
-    }
-}
-
 function Stop-Terminals {
     if (Test-Path $TerminalPidFile) {
         foreach ($line in Get-Content $TerminalPidFile) {
@@ -138,7 +131,6 @@ function Stop-Terminals {
             $proc = [System.Diagnostics.Process]::Start($psi)
             $proc.WaitForExit()
         } catch {
-            # ignorieren
         }
     }
 }
@@ -149,7 +141,6 @@ Stop-ProcessesByPattern 'npm run dev' 'Frontend'
 
 Dump-SeedData
 Stop-Container
-Stop-DbViewer
 Stop-Terminals
 
 Write-Info "Entwicklungsdienste wurden gestoppt."

@@ -15,6 +15,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [pendingEmail, setPendingEmail] = useState<string>("")
   const [canResend, setCanResend] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const router = useRouter()
   const { toast } = useToast()
 
@@ -159,7 +160,16 @@ export default function LoginPage() {
                   Passwort vergessen?
                 </Link>
               </div>
-              <Input id="login-password" name="password" type="password" required />
+              <Input id="login-password" name="password" type={showPassword ? "text" : "password"} required />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto px-0 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? "Passwort verbergen" : "Passwort anzeigen"}
+              </Button>
             </div>
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
               {isLoading ? "Anmeldung laeuft..." : "Anmelden"}

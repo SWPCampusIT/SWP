@@ -55,6 +55,10 @@ SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "true").lower() == "t
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "strict")
 
 MAX_FAILED_LOGIN_ATTEMPTS = int(os.getenv("MAX_FAILED_LOGIN_ATTEMPTS", "5"))
+ROLE_ALIASES: dict[str, str] = {
+    "fac": "faculty",
+}
+ALLOWED_ROLE_NAMES = {"student", "faculty", "prof", "admin"} | set(ROLE_ALIASES.keys())
 
 router = APIRouter()
 
@@ -192,6 +196,11 @@ def _get_or_create_role(db: Session, role_name: str, description: str | None = N
 
 def _normalize_email(value: str) -> str:
     return (value or "").strip().lower()
+
+
+def _canonicalize_role_name(value: str) -> str:
+    normalized = (value or "").strip().lower()
+    return ROLE_ALIASES.get(normalized, normalized)
 
 
 def _is_professor_title(title: str | None) -> bool:
@@ -405,7 +414,13 @@ def login(
 @router.get("/me", response_model=MeResponse)
 def auth_me(session_info: Tuple[str, User] = Depends(require_session)):
     _, user = session_info
-    return MeResponse(id=user.id, email=user.email, roles=[role.name for role in user.roles])
+    return MeResponse(
+        id=user.id,
+        email=user.email,
+        roles=[role.name for role in user.roles],
+        first_name=user.first_name,
+        last_name=user.last_name,
+    )
 
 
 @router.post("/logout")
@@ -579,7 +594,16 @@ def update_user_for_admin(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nutzer wurde nicht gefunden.")
 
     if payload.roles is not None:
-        normalized_roles = sorted({(role or "").strip().lower() for role in payload.roles if role and role.strip()})
+        raw_roles = {(role or "").strip().lower() for role in payload.roles if role and role.strip()}
+        unknown_roles = sorted(raw_roles - ALLOWED_ROLE_NAMES)
+        if unknown_roles:
+            allowed = ", ".join(sorted(ALLOWED_ROLE_NAMES))
+            unknown = ", ".join(unknown_roles)
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Unbekannte Rollen: {unknown}. Erlaubt sind: {allowed}.",
+            )
+        normalized_roles = sorted({_canonicalize_role_name(role) for role in raw_roles})
         if not normalized_roles:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mindestens eine Rolle ist erforderlich.")
         if acting_user.id == user.id and "admin" not in normalized_roles:

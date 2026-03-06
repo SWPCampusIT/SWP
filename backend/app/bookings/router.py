@@ -83,6 +83,13 @@ def _count_active_booking_units(db: Session, user_id: int, now_local: datetime) 
     return single_count + len(series_ids)
 
 
+def _capacity_limit_for_policy(policy: BookingPolicy, room_capacity: int) -> int:
+    multiplier = MAX_INVITE_FACTOR if MAX_INVITE_FACTOR > 0 else 1
+    if policy.can_exceed_room_capacity:
+        return room_capacity * multiplier
+    return room_capacity
+
+
 @router.get("/users/search", response_model=list[UserSuggestion])
 def search_users(
     q: str = Query(..., min_length=2, max_length=100),
@@ -156,7 +163,7 @@ def create_booking(
     invite_blueprints = []
 
     if payload.invites:
-        max_invites_allowed = room.capacity * MAX_INVITE_FACTOR
+        max_invites_allowed = _capacity_limit_for_policy(policy, room.capacity)
         if len(payload.invites) > max_invites_allowed:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
@@ -201,11 +208,12 @@ def create_booking(
 
         guest_count = max(payload.max_participants, 0)
         total_participants = guest_count + 1
-        
-        if total_participants > room.capacity:
+
+        allowed_capacity = _capacity_limit_for_policy(policy, room.capacity)
+        if total_participants > allowed_capacity:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "Teilnehmerzahl überschreitet die Raumkapazität.",
+                f"Teilnehmerzahl überschreitet das Limit ({allowed_capacity}).",
             )
 
         booking = RoomBooking(
@@ -569,10 +577,11 @@ def add_invites_to_booking(
         if not new_invites:
             return False, []
         # Vorab-Hard-Limits prüfen
-        if _active_invite_count(target) + len(new_invites) > target.room.capacity * MAX_INVITE_FACTOR:
+        invite_limit = _capacity_limit_for_policy(policy, target.room.capacity)
+        if _active_invite_count(target) + len(new_invites) > invite_limit:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "Zu viele Einladungen für diesen Raum (Limit nach MAX_INVITE_FACTOR überschritten).",
+                "Zu viele Einladungen für diesen Raum.",
             )
         if target.confirmed_participants + _active_invite_count(target) + len(new_invites) > target.max_participants:
             raise HTTPException(
@@ -791,8 +800,9 @@ def update_booking(
                             status.HTTP_400_BAD_REQUEST,
                             "Die neue Teilnehmerzahl liegt unter der bereits bestaetigten Teilnahme.",
                         )
-                    if new_capacity > entry.room.capacity:
-                         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Kapazität überschreitet Raumgröße.")
+                    allowed_capacity = _capacity_limit_for_policy(policy, entry.room.capacity)
+                    if new_capacity > allowed_capacity:
+                         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Kapazität überschreitet das Limit ({allowed_capacity}).")
                     
                     entry.max_participants = new_capacity
                     has_changes = True
@@ -857,8 +867,9 @@ def update_booking(
                 
                 # Keine neue Buchungseinheit: Termin wird in bestehende Serie eingefügt (Serie zählt als 1)
 
-                if booking.max_participants > room.capacity:
-                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "Kapazität überschreitet Raumgröße.")
+                allowed_capacity = _capacity_limit_for_policy(policy, room.capacity)
+                if booking.max_participants > allowed_capacity:
+                     raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Kapazität überschreitet das Limit ({allowed_capacity}).")
 
                 booking_invites = []
                 confirmed_count = 1
@@ -954,8 +965,9 @@ def update_booking(
                         status.HTTP_400_BAD_REQUEST,
                         "Die neue Teilnehmerzahl liegt unter der bereits bestaetigten Teilnahme.",
                     )
-                if new_capacity > booking.room.capacity:
-                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Kapazität überschreitet Raumgröße.")
+                allowed_capacity = _capacity_limit_for_policy(policy, booking.room.capacity)
+                if new_capacity > allowed_capacity:
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Kapazität überschreitet das Limit ({allowed_capacity}).")
                 
                 booking.max_participants = new_capacity
                 has_changes = True
