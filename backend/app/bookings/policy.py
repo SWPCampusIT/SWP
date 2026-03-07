@@ -70,6 +70,15 @@ class BookingPolicy:
     def can_exceed_room_capacity(self) -> bool:
         return self.config.get("can_exceed_room_capacity", False)
 
+    @property
+    def invite_capacity_factor(self) -> int:
+        raw = self.config.get("invite_capacity_factor", 1)
+        try:
+            parsed = int(raw)
+        except (TypeError, ValueError):
+            parsed = 1
+        return parsed if parsed > 0 else 1
+
     def check_admin_permissions(self):
         """Raises 403 if the user lacks administrative permissions for room management."""
         if not self.can_manage_rooms:
@@ -86,7 +95,7 @@ class BookingPolicy:
             if duration > max_hours:
                  raise HTTPException(
                      status.HTTP_400_BAD_REQUEST, 
-                     f"Maximale Buchungsdauer fuer Ihre Rolle: {max_hours} Stunden."
+                     f"Maximale Buchungsdauer für Ihre Rolle: {max_hours} Stunden."
                  )
         
         # Course Booking Check

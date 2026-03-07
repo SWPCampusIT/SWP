@@ -106,6 +106,7 @@ export default function RoomsPage() {
     has_hdmi: false,
     has_hybrid: false,
   })
+  const [editingRoomCode, setEditingRoomCode] = useState("")
 
   const [selectedBuilding, setSelectedBuilding] = useState("all")
   const [timeStart, setTimeStart] = useState("")
@@ -144,6 +145,21 @@ export default function RoomsPage() {
         open_time: row.open_time,
         close_time: row.close_time,
       }))
+
+  const resetRoomForm = () => {
+    setEditingRoomCode("")
+    setNewRoom({
+      code: "",
+      building_code: "",
+      floor: "0",
+      room_number: "0",
+      capacity: "1",
+      status: "buchbar",
+      has_beamer: false,
+      has_hdmi: false,
+      has_hybrid: false,
+    })
+  }
 
   const loadRooms = async () => {
     const res = await fetch("/api/rooms")
@@ -275,6 +291,23 @@ export default function RoomsPage() {
   }, [selectedBuildingCode, buildings])
 
   useEffect(() => {
+    if (!editingRoomCode) return
+    const selected = rooms.find((entry) => entry.code === editingRoomCode)
+    if (!selected) return
+    setNewRoom({
+      code: selected.code,
+      building_code: selected.building_code,
+      floor: String(selected.floor),
+      room_number: String(selected.room_number),
+      capacity: String(selected.capacity),
+      status: selected.status,
+      has_beamer: selected.has_beamer,
+      has_hdmi: selected.has_hdmi,
+      has_hybrid: selected.has_hybrid,
+    })
+  }, [editingRoomCode, rooms])
+
+  useEffect(() => {
     const hasTimeRange = Boolean(timeStart && timeEnd)
     if (!hasTimeRange) {
       setAvailabilityRoomCodes(null)
@@ -357,20 +390,60 @@ export default function RoomsPage() {
         throw new Error(body?.detail || "Raum konnte nicht erstellt werden.")
       }
       await loadRooms()
-      setNewRoom({
-        code: "",
-        building_code: "",
-        floor: "0",
-        room_number: "0",
-        capacity: "1",
-        status: "buchbar",
-        has_beamer: true,
-        has_hdmi: true,
-        has_hybrid: true,
-      })
+      resetRoomForm()
       toast({ title: "Raum erstellt", description: "Der neue Raum wurde erfolgreich angelegt." })
     } catch (err) {
       const message = err instanceof Error ? err.message : "Raum konnte nicht erstellt werden."
+      toast({ title: "Fehler", description: message, variant: "destructive" })
+    } finally {
+      setAdminLoading(false)
+    }
+  }
+
+  const handleUpdateRoom = async () => {
+    if (!editingRoomCode) return
+    const normalizedCode = newRoom.code.trim().toUpperCase()
+    const selectedBuilding = newRoom.building_code.trim().toUpperCase()
+    if (!selectedBuilding) {
+      toast({ title: "Fehler", description: "Bitte ein Gebäude auswählen.", variant: "destructive" })
+      return
+    }
+    if (!normalizedCode.startsWith(selectedBuilding)) {
+      toast({
+        title: "Ungültiger Raumcode",
+        description: `Der Raumcode muss mit ${selectedBuilding} beginnen.`,
+        variant: "destructive",
+      })
+      return
+    }
+
+    setAdminLoading(true)
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(editingRoomCode)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: normalizedCode,
+          building_code: selectedBuilding,
+          floor: Number(newRoom.floor),
+          room_number: Number(newRoom.room_number),
+          capacity: Number(newRoom.capacity),
+          status: newRoom.status,
+          has_beamer: newRoom.has_beamer,
+          has_hdmi: newRoom.has_hdmi,
+          has_hybrid: newRoom.has_hybrid,
+        }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(body?.detail || "Raum konnte nicht aktualisiert werden.")
+      }
+      await loadRooms()
+      setEditingRoomCode(normalizedCode)
+      toast({ title: "Raum aktualisiert", description: `Raum ${normalizedCode} wurde gespeichert.` })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Raum konnte nicht aktualisiert werden."
       toast({ title: "Fehler", description: message, variant: "destructive" })
     } finally {
       setAdminLoading(false)
@@ -650,7 +723,7 @@ export default function RoomsPage() {
                   setFilterHdmi(false)
                   setFilterHybrid(false)
                 }}>
-                  Filter zuruecksetzen
+                  Filter zurücksetzen
                 </Button>
               </CardContent>
             </Card>
@@ -691,6 +764,27 @@ export default function RoomsPage() {
                   <CardContent className="pt-6 space-y-4">
                     <h3 className="text-lg font-medium">Admin: Raum verwalten</h3>
                     <div className="space-y-2">
+                      <Label>Vorhandenen Raum bearbeiten</Label>
+                      <Select value={editingRoomCode} onValueChange={setEditingRoomCode}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Raum auswählen (optional)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {rooms
+                            .slice()
+                            .sort((a, b) => a.code.localeCompare(b.code))
+                            .map((room) => (
+                              <SelectItem key={`edit-room-${room.code}`} value={room.code}>
+                                {room.code} ({room.building_code}, Etage {room.floor})
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Bei Auswahl werden die Felder automatisch mit den aktuellen Raumdaten gefüllt.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
                       <Label>Raumcode</Label>
                       <Input
                         value={newRoom.code}
@@ -727,7 +821,7 @@ export default function RoomsPage() {
                         </p>
                       ) : null}
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label>Etage</Label>
                         <Input
@@ -806,9 +900,24 @@ export default function RoomsPage() {
                         </div>
                       </div>
                     </div>
-                    <Button onClick={handleCreateRoom} disabled={adminLoading} className="w-full">
-                      Neuen Raum anlegen
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        onClick={editingRoomCode ? handleUpdateRoom : handleCreateRoom}
+                        disabled={adminLoading}
+                        className="w-full"
+                      >
+                        {editingRoomCode ? "Raum speichern" : "Raum anlegen"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={resetRoomForm}
+                        disabled={adminLoading}
+                        className="w-full"
+                      >
+                        Zurücksetzen
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
                 )}

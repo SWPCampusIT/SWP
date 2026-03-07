@@ -169,7 +169,7 @@ def process_invites(
 
 def ensure_invite_access(invite: RoomBookingInvite, user: User) -> None:
     if invite.invitee_email != normalize_email(user.email):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Diese Einladung gehoert nicht zu deinem Konto.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Diese Einladung gehört nicht zu deinem Konto.")
     if invite.status != BOOKING_INVITE_STATUSES["pending"]:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

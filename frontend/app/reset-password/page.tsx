@@ -32,17 +32,17 @@ export default function ResetPasswordPage() {
     event.preventDefault()
 
     if (!token) {
-      toast({ variant: "destructive", title: "Token fehlt", description: "Der Link ist ungueltig." })
+      toast({ variant: "destructive", title: "Token fehlt", description: "Der Link ist ungültig." })
       return
     }
 
     if (!newPassword || !confirmPassword) {
-      toast({ variant: "destructive", title: "Bitte beide Felder ausfuellen." })
+      toast({ variant: "destructive", title: "Bitte beide Felder ausfüllen." })
       return
     }
 
     if (newPassword !== confirmPassword) {
-      toast({ variant: "destructive", title: "Passwoerter stimmen nicht ueberein." })
+      toast({ variant: "destructive", title: "Passwörter stimmen nicht überein." })
       return
     }
 
@@ -69,8 +69,8 @@ export default function ResetPasswordPage() {
         const message = (payload as { detail?: string; message?: string } | null)?.detail ?? payload?.message
         toast({
           variant: "destructive",
-          title: "Zuruecksetzen fehlgeschlagen",
-          description: message ?? "Bitte versuche es spaeter erneut.",
+          title: "Zurücksetzen fehlgeschlagen",
+          description: message ?? "Bitte versuche es später erneut.",
         })
         return
       }
@@ -86,7 +86,7 @@ export default function ResetPasswordPage() {
       toast({
         variant: "destructive",
         title: "Server nicht erreichbar",
-        description: "Bitte versuche es spaeter erneut.",
+        description: "Bitte versuche es später erneut.",
       })
     } finally {
       setIsSubmitting(false)
@@ -98,9 +98,9 @@ export default function ResetPasswordPage() {
       <div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-4rem)] py-8">
         <Card className="w-full max-w-md">
           <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl font-bold">Link ungueltig</CardTitle>
+            <CardTitle className="text-2xl font-bold">Link ungültig</CardTitle>
             <CardDescription>
-              Der Link zum Zuruecksetzen ist ungueltig oder enthaelt keinen Token. Fordere bitte einen neuen Link an.
+              Der Link zum Zurücksetzen ist ungültig oder enthält keinen Token. Fordere bitte einen neuen Link an.
             </CardDescription>
           </CardHeader>
           <CardFooter className="flex flex-col space-y-4">
@@ -118,7 +118,7 @@ export default function ResetPasswordPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold">Neues Passwort setzen</CardTitle>
-          <CardDescription>Gib dein neues Passwort ein und bestaetige es.</CardDescription>
+          <CardDescription>Gib dein neues Passwort ein und bestätige es.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -133,7 +133,7 @@ export default function ResetPasswordPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirm-password">Passwort bestaetigen</Label>
+              <Label htmlFor="confirm-password">Passwort bestätigen</Label>
               <Input
                 id="confirm-password"
                 type="password"
@@ -151,7 +151,7 @@ export default function ResetPasswordPage() {
           <div className="text-sm text-center text-muted-foreground">
             Du erinnerst dich wieder?{" "}
             <Link href="/login" className="text-blue-600 hover:underline">
-              Zurueck zum Login
+              Zurück zum Login
             </Link>
           </div>
         </CardFooter>

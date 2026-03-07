@@ -30,7 +30,6 @@ CANCELLED_BOOKING_STATES = {
 # Allgemeine Konfigurationswerte für Buchungen
 BOOKING_TIMEZONE = os.getenv("BOOKING_TIMEZONE", "Europe/Berlin")
 LOCAL_TZ = ZoneInfo(BOOKING_TIMEZONE)
-MAX_INVITE_FACTOR = int(os.getenv("MAX_INVITE_FACTOR", "4"))
 MAX_RECURRENCE_MONTHS = int(os.getenv("MAX_RECURRENCE_MONTHS", "6"))
 EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
 
@@ -46,6 +45,7 @@ BOOKING_ROLE_CONFIG = {
         "can_book_courses": True,
         "can_manage_rooms": True,
         "can_exceed_room_capacity": True,
+        "invite_capacity_factor": int(os.getenv("ADMIN_INVITE_CAPACITY_FACTOR", "4")),
     },
     "prof": {
         "priority": 50,
@@ -56,6 +56,7 @@ BOOKING_ROLE_CONFIG = {
         "view_all": True,
         "can_book_courses": True,
         "can_exceed_room_capacity": True,
+        "invite_capacity_factor": int(os.getenv("PROF_INVITE_CAPACITY_FACTOR", "4")),
     },
     "faculty": {
         "priority": 40,
@@ -66,6 +67,7 @@ BOOKING_ROLE_CONFIG = {
         "view_all": True,
         "can_book_courses": True,
         "can_exceed_room_capacity": True,
+        "invite_capacity_factor": int(os.getenv("FACULTY_INVITE_CAPACITY_FACTOR", "4")),
     },
     "student": {
         "priority": 10,
@@ -76,5 +78,6 @@ BOOKING_ROLE_CONFIG = {
         "view_all": False,
         "can_book_courses": False,
         "can_exceed_room_capacity": False,
+        "invite_capacity_factor": 1,
     },
 }

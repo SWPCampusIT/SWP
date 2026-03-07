@@ -23,6 +23,8 @@ interface RoomBookingFormProps {
     open_time: string
     close_time: string
   }[]
+  isBookable?: boolean
+  bookableReason?: string | null
 }
 
 function weekdayFromDate(date: Date) {
@@ -107,7 +109,13 @@ function combineDateTime(date: Date, time: string) {
   return combined.toISOString()
 }
 
-export default function RoomBookingForm({ roomCode, capacity, buildingHours }: RoomBookingFormProps) {
+export default function RoomBookingForm({
+  roomCode,
+  capacity,
+  buildingHours,
+  isBookable = true,
+  bookableReason = null,
+}: RoomBookingFormProps) {
   const router = useRouter()
   const [date, setDate] = useState<Date>()
   const [availableTimes, setAvailableTimes] = useState<string[]>([])
@@ -132,6 +140,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const [showErrors, setShowErrors] = useState(false)
   const { toast } = useToast()
   const isPrivileged = useMemo(() => userRoles.some((role) => ["admin", "faculty", "prof"].includes(role)), [userRoles])
+  const bookingLocked = !isBookable
 
   useEffect(() => {
     setAppOrigin(window.location.origin)
@@ -259,7 +268,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
     if (emails.length === 0) {
       toast({
         title: "Keine E-Mails gefunden",
-        description: "Bitte fuege eine Liste mit E-Mail-Adressen ein.",
+        description: "Bitte füge eine Liste mit E-Mail-Adressen ein.",
       })
       return
     }
@@ -282,15 +291,15 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
     if (added.length === 0) {
       toast({
         title: "Keine neuen Einladungen",
-        description: "Alle Adressen waren ungueltig oder bereits hinzugefuegt.",
+        description: "Alle Adressen waren ungültig oder bereits hinzugefügt.",
       })
       return
     }
     setInvites((prev) => [...prev, ...added])
     setBulkInviteText("")
     toast({
-      title: "Einladungen hinzugefuegt",
-      description: `${added.length} hinzugefuegt${skipped ? `, ${skipped} uebersprungen` : ""}.`,
+      title: "Einladungen hinzugefügt",
+      description: `${added.length} hinzugefügt${skipped ? `, ${skipped} übersprungen` : ""}.`,
     })
   }
 
@@ -336,7 +345,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
   const copyInviteLink = async (invite: InviteLink) => {
     if (!appOrigin) {
       toast({
-        title: "Link nicht verfuegbar",
+        title: "Link nicht verfügbar",
         description: "Bitte versuche es nach dem Laden der Seite erneut.",
         variant: "destructive",
       })
@@ -363,6 +372,14 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (bookingLocked) {
+      toast({
+        title: "Raum aktuell nicht buchbar",
+        description: bookableReason || "Dieser Raum ist aktuell gesperrt und kann nicht gebucht werden.",
+        variant: "destructive",
+      })
+      return
+    }
     setShowErrors(false)
     if (!date || !startTime || !endTime || !purpose || !groupType || !maxParticipants) {
       setShowErrors(true)
@@ -481,6 +498,12 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
+      {bookingLocked && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {bookableReason || "Dieser Raum ist aktuell nicht buchbar. Die Buchungsfunktion ist vorübergehend gesperrt."}
+        </div>
+      )}
+      <fieldset disabled={bookingLocked || submitting} className={cn("space-y-4", bookingLocked && "opacity-60")}>
       <div className="space-y-2">
         <Label htmlFor="date">
           Datum {showErrors && !date ? <span className="text-red-600">*</span> : null}
@@ -731,6 +754,7 @@ export default function RoomBookingForm({ roomCode, capacity, buildingHours }: R
           </div>
         </div>
       )}
+      </fieldset>
     </form>
   )
 }

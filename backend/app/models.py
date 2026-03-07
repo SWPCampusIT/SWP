@@ -38,15 +38,17 @@ class UserOut(BaseModel):
     roles: List[str]
     first_name: str | None
     last_name: str | None
+    registration_note: str | None = None
 
     @staticmethod
-    def from_orm_user(user: "User") -> "UserOut":
+    def from_orm_user(user: "User", registration_note: str | None = None) -> "UserOut":
         return UserOut(
             id=user.id,
             email=user.email,
             roles=[role.name for role in user.roles],
             first_name=user.first_name,
             last_name=user.last_name,
+            registration_note=registration_note,
         )
 
 class LoginRequest(BaseModel):
@@ -260,6 +262,47 @@ class RoomCreateIn(BaseModel):
                 f"Raumcode muss mit dem Gebäudecode beginnen (z. B. {self.building_code}...)."
             )
         return self
+
+
+class RoomUpdateIn(BaseModel):
+    code: str | None = None
+    building_code: str | None = None
+    floor: int | None = None
+    room_number: int | None = None
+    capacity: int | None = None
+    status: Literal["buchbar", "reserviert", "gesperrt", "wartung"] | None = None
+    has_beamer: bool | None = None
+    has_hdmi: bool | None = None
+    has_hybrid: bool | None = None
+    name: str | None = None
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        normalized = value.strip().upper()
+        if not normalized:
+            raise ValueError("Raumcode darf nicht leer sein.")
+        return normalized
+
+    @field_validator("building_code")
+    @classmethod
+    def validate_building_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        normalized = value.strip().upper()
+        if not normalized:
+            raise ValueError("Gebäudecode darf nicht leer sein.")
+        return normalized
+
+    @field_validator("capacity")
+    @classmethod
+    def validate_capacity(cls, value: int | None) -> int | None:
+        if value is not None and value <= 0:
+            raise ValueError("Kapazität muss größer als 0 sein.")
+        return value
 
 
 class BookingInviteIn(BaseModel):

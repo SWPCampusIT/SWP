@@ -36,21 +36,21 @@ def build_confirmation_link(token: str) -> str:
 
 def _compose_confirmation_email(user: User, verification: EmailVerification) -> tuple[str, str, str]:
     confirm_link = build_confirmation_link(verification.token)
-    subject = "Bitte bestaetige deine E-Mail-Adresse"
+    subject = "Bitte bestätige deine E-Mail-Adresse"
 
     text_body = (
         f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"bitte bestaetige deine E-Mail-Adresse fuer CampusSpace, indem du auf folgenden Link klickst:\n"
+        f"bitte bestätige deine E-Mail-Adresse für CampusSpace, indem du auf folgenden Link klickst:\n"
         f"{confirm_link}\n\n"
         "Solltest du dich nicht registriert haben, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+        f"Viele Grüße\n{EMAIL_SENDER_NAME}"
     )
     html_body = f"""
         <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>bitte bestaetige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
-        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestaetigen</a></p>
+        <p>bitte bestätige deine E-Mail-Adresse, indem du auf folgenden Link klickst:</p>
+        <p><a href="{confirm_link}" target="_blank">E-Mail jetzt bestätigen</a></p>
         <p>Falls du dich nicht registriert hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
+        <p>Viele Grüße<br>{EMAIL_SENDER_NAME}</p>
     """.strip()
 
     return subject, text_body, html_body

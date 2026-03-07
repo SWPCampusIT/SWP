@@ -56,6 +56,7 @@ type RoomDetail = {
 const APP_BASE_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
+const BACKEND_API_URL = process.env.BACKEND_API_URL || "http://localhost:8000"
 
 async function fetchRoom(code: string, startDate?: string, cookieHeader?: string): Promise<RoomDetail | null> {
   const searchParams = new URLSearchParams()
@@ -67,7 +68,7 @@ async function fetchRoom(code: string, startDate?: string, cookieHeader?: string
     headers["cookie"] = cookieHeader
   }
   const qs = searchParams.toString()
-  const res = await fetch(`${APP_BASE_URL}/api/rooms/${encodeURIComponent(code)}${qs ? `?${qs}` : ""}`, {
+  const res = await fetch(`${BACKEND_API_URL}/rooms/${encodeURIComponent(code)}${qs ? `?${qs}` : ""}`, {
     cache: "no-store",
     headers,
   })
@@ -450,7 +451,13 @@ export default async function RoomDetailPage({
               <CardDescription>Reserviere diesen Raum für deine Veranstaltung</CardDescription>
             </CardHeader>
             <CardContent>
-              <RoomBookingForm roomCode={room.code} capacity={room.capacity} buildingHours={buildingHours} />
+              <RoomBookingForm
+                roomCode={room.code}
+                capacity={room.capacity}
+                buildingHours={buildingHours}
+                isBookable={isBookable}
+                bookableReason={bookableReason}
+              />
             </CardContent>
           </Card>
 

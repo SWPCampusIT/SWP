@@ -34,7 +34,7 @@ def send_email(
     if text_body:
         message.set_content(text_body)
     else:
-        message.set_content("Diese Nachricht enthaelt HTML-Inhalt. Bitte HTML-Anzeige aktivieren.")
+        message.set_content("Diese Nachricht enthält HTML-Inhalt. Bitte HTML-Anzeige aktivieren.")
 
     message.add_alternative(html_body, subtype="html")
 

@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
         toast({
           variant: "destructive",
           title: "Anfrage fehlgeschlagen",
-          description: message ?? "Bitte versuche es spaeter erneut.",
+          description: message ?? "Bitte versuche es später erneut.",
         })
         return
       }
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
       toast({
         variant: "destructive",
         title: "Server nicht erreichbar",
-        description: "Bitte versuche es spaeter erneut.",
+        description: "Bitte versuche es später erneut.",
       })
     } finally {
       setIsLoading(false)
@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold">Passwort vergessen</CardTitle>
-          <CardDescription>Wir schicken dir einen Link, um dein Passwort zurueckzusetzen.</CardDescription>
+          <CardDescription>Wir schicken dir einen Link, um dein Passwort zurückzusetzen.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -88,7 +88,7 @@ export default function ForgotPasswordPage() {
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           <Button variant="outline" className="w-full" onClick={() => router.push("/login")}>
-            Zurueck zum Login
+            Zurück zum Login
           </Button>
         </CardFooter>
       </Card>

@@ -550,7 +550,7 @@ export default function BookingsPage() {
     const primary = group.bookings[0]
     if (!primary || !primary.recurrence_id) return
     if (!addSeriesDate) {
-      toast({ title: "Datum fehlt", description: "Bitte ein Datum waehlen.", variant: "destructive" })
+      toast({ title: "Datum fehlt", description: "Bitte ein Datum wählen.", variant: "destructive" })
       return
     }
     const seriesStart = getSeriesStartDate(primary)
@@ -562,7 +562,7 @@ export default function BookingsPage() {
     }
     if (selected > seriesEnd) {
       toast({
-        title: "Datum zu spaet",
+        title: "Datum zu spät",
         description: "Der Termin muss vor dem Serienende liegen.",
         variant: "destructive",
       })
@@ -571,13 +571,13 @@ export default function BookingsPage() {
     if (selected.getDay() !== seriesStart.getDay()) {
       toast({
         title: "Falscher Wochentag",
-        description: "Neue Termine muessen auf den gleichen Wochentag fallen.",
+        description: "Neue Termine müssen auf den gleichen Wochentag fallen.",
         variant: "destructive",
       })
       return
     }
     if (selected.getTime() < Date.now()) {
-      toast({ title: "Datum in der Vergangenheit", description: "Bitte ein zukuenftiges Datum waehlen.", variant: "destructive" })
+      toast({ title: "Datum in der Vergangenheit", description: "Bitte ein zukünftiges Datum wählen.", variant: "destructive" })
       return
     }
     setAddSeriesLoading(true)
@@ -592,14 +592,14 @@ export default function BookingsPage() {
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
-        throw new Error(body?.detail || "Termin konnte nicht hinzugefuegt werden.")
+        throw new Error(body?.detail || "Termin konnte nicht hinzugefügt werden.")
       }
       await refreshBookings()
-      toast({ title: "Termin hinzugefuegt", description: "Der neue Termin wurde angelegt." })
+      toast({ title: "Termin hinzugefügt", description: "Der neue Termin wurde angelegt." })
       setAddSeriesId(null)
       setAddSeriesDate("")
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Termin konnte nicht hinzugefuegt werden."
+      const message = err instanceof Error ? err.message : "Termin konnte nicht hinzugefügt werden."
       toast({ title: "Fehler", description: message, variant: "destructive" })
     } finally {
       setAddSeriesLoading(false)
@@ -1007,7 +1007,7 @@ export default function BookingsPage() {
                             setAddSeriesDate("")
                           }}
                         >
-                          Tag hinzufuegen
+                          Tag hinzufügen
                         </Button>
                       ) : (
                         <div className="flex flex-col gap-2 md:flex-row md:items-end">
@@ -1027,7 +1027,7 @@ export default function BookingsPage() {
                               onClick={() => handleAddSeriesDay(group)}
                               disabled={addSeriesLoading}
                             >
-                              {addSeriesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Hinzufuegen"}
+                              {addSeriesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Hinzufügen"}
                             </Button>
                             <Button
                               size="sm"
@@ -1245,7 +1245,7 @@ export default function BookingsPage() {
             {recurringBookings.length === 0 ? (
               <Card>
                 <CardHeader>
-                  <CardTitle>Regelmaessige Buchungen</CardTitle>
+                  <CardTitle>Regelmäßige Buchungen</CardTitle>
                   <CardDescription>Deine wiederkehrenden Raumbuchungen</CardDescription>
                 </CardHeader>
                 <CardContent>

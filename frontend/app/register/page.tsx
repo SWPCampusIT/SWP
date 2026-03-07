@@ -93,6 +93,14 @@ export default function RegisterPage() {
 
       // Erfolgsfall: Formular leeren und weiter zum Login
       form.reset()
+      const registrationNote =
+        (payload as { registration_note?: string } | null)?.registration_note?.trim() || null
+      if (registrationNote) {
+        toast({
+          title: "Prof/Mitarbeiter angelegt",
+          description: registrationNote,
+        })
+      }
       toast({
         title: "Bestätigung erforderlich",
         description: "Wir haben dir einen Bestätigungslink geschickt. Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.",

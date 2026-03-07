@@ -33,7 +33,6 @@ from backend.app.constants import (
     BOOKING_STATUSES,
     CANCELLED_BOOKING_STATES,
     LOCAL_TZ,
-    MAX_INVITE_FACTOR,
     MAX_RECURRENCE_MONTHS,
 )
 
@@ -46,7 +45,10 @@ from backend.app.bookings.utils import (
     get_invite_by_code,
     cancel_booking,
 )
-from backend.app.bookings.notifications import queue_invite_notification_emails
+from backend.app.bookings.notifications import (
+    queue_booking_cancellation_notification_emails,
+    queue_invite_notification_emails,
+)
 from backend.app.bookings.validation import (
     ensure_room_bookable,
     ensure_within_hours,
@@ -84,9 +86,8 @@ def _count_active_booking_units(db: Session, user_id: int, now_local: datetime) 
 
 
 def _capacity_limit_for_policy(policy: BookingPolicy, room_capacity: int) -> int:
-    multiplier = MAX_INVITE_FACTOR if MAX_INVITE_FACTOR > 0 else 1
     if policy.can_exceed_room_capacity:
-        return room_capacity * multiplier
+        return room_capacity * policy.invite_capacity_factor
     return room_capacity
 
 
@@ -677,6 +678,7 @@ def get_booking_detail(
 def update_booking(
     booking_id: UUID,
     payload: RoomBookingUpdate,
+    background_tasks: BackgroundTasks,
     session_info: Tuple[str, User] = Depends(require_session),
     db: Session = Depends(get_session),
 ):
@@ -684,7 +686,7 @@ def update_booking(
     policy = BookingPolicy(user)
     booking = (
         db.query(RoomBooking)
-        .options(joinedload(RoomBooking.room), selectinload(RoomBooking.invites))
+        .options(joinedload(RoomBooking.room), joinedload(RoomBooking.user), selectinload(RoomBooking.invites))
         .filter(RoomBooking.booking_id == booking_id)
         .first()
     )
@@ -701,13 +703,15 @@ def update_booking(
     room = booking.room
     now_local = datetime.now(tz=LOCAL_TZ)
     booking_end_local = to_local_timezone(booking.end_time)
+    cancelled_entries_for_notification: list[RoomBooking] = []
 
     if payload.cancel:
         if booking_end_local < now_local and not payload.cancel_series:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen koennen nicht mehr storniert werden.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen können nicht mehr storniert werden.")
         if payload.cancel_series and booking.recurrence_id:
             series = (
                 db.query(RoomBooking)
+                .options(joinedload(RoomBooking.room), joinedload(RoomBooking.user), selectinload(RoomBooking.invites))
                 .filter(RoomBooking.recurrence_id == booking.recurrence_id)
                 .filter(~RoomBooking.status.in_(CANCELLED_BOOKING_STATES))
                 .all()
@@ -715,14 +719,18 @@ def update_booking(
             for entry in series:
                 if to_local_timezone(entry.end_time) < now_local:
                     continue
+                if entry.user_id != user.id:
+                    cancelled_entries_for_notification.append(entry)
                 cancel_booking(entry)
             has_changes = True
         else:
+            if booking.user_id != user.id:
+                cancelled_entries_for_notification.append(booking)
             cancel_booking(booking)
             has_changes = True
     else:
         if booking_end_local < now_local:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen koennen nicht mehr bearbeitet werden.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Buchungen können nicht mehr bearbeitet werden.")
 
         if payload.apply_to_series and booking.recurrence_id:
             base_start = to_local_timezone(booking.start_time)
@@ -737,7 +745,7 @@ def update_booking(
             series_start_local = to_local_timezone(series_start_raw) if series_start_raw else base_start
             series_end_local = to_local_timezone(booking.recurrence_end) if booking.recurrence_end else None
             if not series_end_local:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "recurrence_end ist erforderlich fuer Wiederholungen.")
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "recurrence_end ist erforderlich für Wiederholungen.")
 
             start_offset = new_start - base_start if payload.start_time else timedelta(0)
             duration = new_end - new_start
@@ -763,7 +771,7 @@ def update_booking(
                     if target_end <= target_start:
                         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach der Startzeit liegen.")
                     if target_start < now_local:
-                        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeitraeume koennen nicht gebucht werden.")
+                        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeiträume können nicht gebucht werden.")
                     if target_start > series_end_local:
                         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Termin liegt nach dem Serienende.")
                     
@@ -798,7 +806,7 @@ def update_booking(
                     if new_capacity < entry.confirmed_participants:
                         raise HTTPException(
                             status.HTTP_400_BAD_REQUEST,
-                            "Die neue Teilnehmerzahl liegt unter der bereits bestaetigten Teilnahme.",
+                            "Die neue Teilnehmerzahl liegt unter der bereits bestätigten Teilnahme.",
                         )
                     allowed_capacity = _capacity_limit_for_policy(policy, entry.room.capacity)
                     if new_capacity > allowed_capacity:
@@ -819,7 +827,7 @@ def update_booking(
                 )
                 target_end = target_start + duration
                 if target_start < now_local:
-                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeitraeume koennen nicht gebucht werden.")
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeiträume können nicht gebucht werden.")
                 if target_start > series_end_local:
                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "Termin liegt nach dem Serienende.")
                 if target_start.isoweekday() != series_start_local.isoweekday():
@@ -888,7 +896,7 @@ def update_booking(
                 if confirmed_count > booking.max_participants:
                     raise HTTPException(
                         status.HTTP_400_BAD_REQUEST,
-                        "Teilnehmerzahl ueberschreitet die Raumkapazitaet.",
+                        "Teilnehmerzahl überschreitet die Raumkapazität.",
                     )
 
                 new_booking = RoomBooking(
@@ -911,12 +919,12 @@ def update_booking(
                 has_changes = True
 
             if not updated_entries and not payload.add_date:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine kuenftigen Termine zum Bearbeiten gefunden.")
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine künftigen Termine zum Bearbeiten gefunden.")
         else:
             if booking.recurrence_id and (payload.start_time or payload.end_time or payload.add_date):
                 raise HTTPException(
                     status.HTTP_400_BAD_REQUEST,
-                    "Zeitaenderungen fuer Serien sind nur fuer die gesamte Serie moeglich.",
+                    "Zeitänderungen für Serien sind nur für die gesamte Serie möglich.",
                 )
             new_start = booking.start_time
             new_end = booking.end_time
@@ -929,7 +937,7 @@ def update_booking(
                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "Endzeit muss nach der Startzeit liegen.")
                 now_local = datetime.now(LOCAL_TZ)
                 if new_start < now_local:
-                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeitraeume koennen nicht gebucht werden.")
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeiträume können nicht gebucht werden.")
                 
                 ensure_within_hours(db, room, new_start, new_end)
                 policy.validate_request(new_start, new_end)
@@ -963,7 +971,7 @@ def update_booking(
                 if new_capacity < booking.confirmed_participants:
                     raise HTTPException(
                         status.HTTP_400_BAD_REQUEST,
-                        "Die neue Teilnehmerzahl liegt unter der bereits bestaetigten Teilnahme.",
+                        "Die neue Teilnehmerzahl liegt unter der bereits bestätigten Teilnahme.",
                     )
                 allowed_capacity = _capacity_limit_for_policy(policy, booking.room.capacity)
                 if new_capacity > allowed_capacity:
@@ -973,10 +981,17 @@ def update_booking(
                 has_changes = True
 
     if not has_changes:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Aenderungen uebermittelt.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Änderungen übermittelt.")
 
     booking.updated_at = datetime.now(tz=LOCAL_TZ)
     db.commit()
+    if payload.cancel and cancelled_entries_for_notification:
+        queue_booking_cancellation_notification_emails(
+            background_tasks,
+            cancelled_entries_for_notification,
+            cancelled_by_name=display_name(user),
+            actor_user_id=user.id,
+        )
     db.refresh(booking)
     participant_status = participant_status_for_user(booking, user)
     return booking_to_response(booking, participant_status=participant_status)
@@ -1039,6 +1054,7 @@ def join_public_booking(
     )
     if not booking:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
+    ensure_room_bookable(booking.room)
     if booking.group_type != "public":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Beitritt ist nur für Lerngruppen möglich.")
     if booking.user_id == user.id:

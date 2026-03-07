@@ -5,10 +5,10 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.db.session import Base, engine, SessionLocal
+from backend.db.session import Base, engine
 from backend.db import models  # noqa: F401  # ensure models are imported
 from .auth.router import router as auth_router
-from .rooms.router import router as rooms_router, ensure_required_buildings_exist
+from .rooms.router import router as rooms_router
 from .bookings.router import router as bookings_router
 from .stats.router import router as stats_router
 
@@ -36,11 +36,6 @@ app.include_router(stats_router, prefix="/stats", tags=["stats"])
 @app.on_event("startup")
 def on_startup() -> None:
     Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        ensure_required_buildings_exist(db)
-    finally:
-        db.close()
 
 @app.get("/health")
 def health() -> dict[str, str]:

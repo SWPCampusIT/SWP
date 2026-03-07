@@ -37,22 +37,22 @@ def queue_password_reset_email(
     token: PasswordResetToken,
 ) -> None:
     reset_link = build_password_reset_link(token.token)
-    subject = "Passwort zuruecksetzen"
+    subject = "Passwort zurücksetzen"
 
     text_body = (
         f"Hallo {user.first_name or 'CampusSpace-Nutzer'},\n\n"
-        f"du hast eine Zuruecksetzung deines Passworts angefordert. Nutze den folgenden Link, um ein neues Passwort festzulegen:\n"
+        f"du hast eine Zurücksetzung deines Passworts angefordert. Nutze den folgenden Link, um ein neues Passwort festzulegen:\n"
         f"{reset_link}\n\n"
         "Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.\n\n"
-        f"Viele Gruesse\n{EMAIL_SENDER_NAME}"
+        f"Viele Grüße\n{EMAIL_SENDER_NAME}"
     )
 
     html_body = f"""
         <p>Hallo {user.first_name or 'CampusSpace-Nutzer'},</p>
-        <p>du hast eine Zuruecksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort festzulegen:</p>
-        <p><a href="{reset_link}" target="_blank">Passwort jetzt zuruecksetzen</a></p>
+        <p>du hast eine Zurücksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort festzulegen:</p>
+        <p><a href="{reset_link}" target="_blank">Passwort jetzt zurücksetzen</a></p>
         <p>Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren.</p>
-        <p>Viele Gruesse<br>{EMAIL_SENDER_NAME}</p>
+        <p>Viele Grüße<br>{EMAIL_SENDER_NAME}</p>
     """.strip()
 
     background_tasks.add_task(
@@ -101,7 +101,7 @@ def create_reset_token(db: Session, user: User) -> PasswordResetToken:
         if elapsed < PASSWORD_RESET_COOLDOWN_SECONDS:
             remaining = int(PASSWORD_RESET_COOLDOWN_SECONDS - elapsed)
             raise RuntimeError(
-                f"Bitte warte {remaining} Sekunden, bevor du erneut eine Zuruecksetzung anforderst."
+                f"Bitte warte {remaining} Sekunden, bevor du erneut eine Zurücksetzung anforderst."
             )
 
     invalidate_open_tokens(db, user.id)

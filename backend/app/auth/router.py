@@ -110,7 +110,7 @@ def require_session(
     # Ungueltige Session
     session_row = db.query(UserSession).filter(UserSession.id == session_id).first()
     if not session_row:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ungueltig.")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ungültig.")
 
     # Session abgelaufen?
     now = datetime.now(timezone.utc)
@@ -188,7 +188,7 @@ def _get_or_create_role(db: Session, role_name: str, description: str | None = N
             return role
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
-            f"Rolle '{role_name}' konnte nicht angelegt werden. Bitte Rollen-Tabelle pruefen.",
+            f"Rolle '{role_name}' konnte nicht angelegt werden. Bitte Rollen-Tabelle prüfen.",
         )
 
     return role
@@ -278,23 +278,38 @@ def register_user(
     # Rollen-Validierung fuer Professorinnen und Professoren sowie Lehrende
     is_professor_email = normalized_email.endswith("@hs-bochum.de")
     prof_entry: ProfessorValidation | None = None
+    registration_note: str | None = None
     if is_professor_email:
+        sync_error: Exception | None = None
         try:
             # Offizielle Mitarbeiter-Daten der HSBO werden von der Webseite in die Tb: prof_vallidierung gezogen, fuer die Validierung
             sync_professor_table(db)
-        except RequestException as exc:
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                f"Professorenliste/Validierung konnte nicht geladen werden ({exc.__class__.__name__}). Bitte spaeter erneut versuchen.",
-            )
-        except RuntimeError as exc:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc))
+        except (RequestException, RuntimeError) as exc:
+            sync_error = exc
+        except Exception as exc:
+            sync_error = exc
 
         prof_entry = db.query(ProfessorValidation).filter(ProfessorValidation.email == normalized_email).first()
         if not prof_entry:
+            if sync_error:
+                has_local_rows = db.query(ProfessorValidation.id).first() is not None
+                if not has_local_rows:
+                    raise HTTPException(
+                        status.HTTP_503_SERVICE_UNAVAILABLE,
+                        "Rollenvalidierung derzeit nicht erreichbar und kein lokaler Datenbestand vorhanden. Registrierung für Prof/Mitarbeiter aktuell nicht möglich.",
+                    )
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Quelle für Rollenvalidierung nicht erreichbar und E-Mail nicht im lokalen Datenbestand gefunden. Registrierung abgebrochen.",
+                )
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "E-Mail-Adresse gehoert laut Hochschuladressbuch zu keinem Professor. Registrierung abgebrochen.",
+                "E-Mail-Adresse gehört laut Hochschuladressbuch zu keinem Professor. Registrierung abgebrochen.",
+            )
+        if sync_error:
+            registration_note = (
+                "Prof/Mitarbeiter erfolgreich angelegt. Rollen wurden aus lokalem Datenbestand abgeleitet, "
+                "da die Quelle für die Rollenvalidierung aktuell nicht erreichbar war."
             )
 
     default_role = get_default_role(normalized_email, db, prof_entry)
@@ -338,7 +353,7 @@ def register_user(
         verification = create_email_verification(db, user)
         queue_confirmation_email(background_tasks, user, verification)
 
-    return UserOut.from_orm_user(user)
+    return UserOut.from_orm_user(user, registration_note=registration_note)
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -363,12 +378,12 @@ def login(
         if user.failed_login_attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen Bestaetigungslink geschickt.",
+                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen Bestätigungslink geschickt.",
             )
         if is_email_confirmation_required():
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "E-Mail-Adresse wurde noch nicht bestaetigt.",
+                "E-Mail-Adresse wurde noch nicht bestätigt.",
             )
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -382,7 +397,7 @@ def login(
             _lock_account_after_failed_logins(db, user, background_tasks)
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen neuen Bestaetigungslink geschickt. Bitte setzte ggf. das Passwort zurueck.",
+                "Zu viele fehlgeschlagene Anmeldungen. Wir haben dir einen neuen Bestätigungslink geschickt. Bitte setze ggf. das Passwort zurück.",
             )
 
         user.failed_login_attempts = min(new_attempts, MAX_FAILED_LOGIN_ATTEMPTS)
@@ -451,9 +466,9 @@ def confirm_email(token: str, db: Session = Depends(get_session)):
     if not user:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Bestaetigungslink ist ungueltig oder abgelaufen.",
+            "Bestätigungslink ist ungültig oder abgelaufen.",
         )
-    return {"message": "E-Mail erfolgreich bestaetigt. Du kannst dich jetzt anmelden."}
+    return {"message": "E-Mail erfolgreich bestätigt. Du kannst dich jetzt anmelden."}
 
 
 @router.post("/resend-confirmation")
@@ -476,13 +491,13 @@ def resend_confirmation(
     if not is_email_confirmation_required():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "E-Mail-Bestaetigung ist aktuell nicht erforderlich.",
+            "E-Mail-Bestätigung ist aktuell nicht erforderlich.",
         )
 
     if user.is_active:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "E-Mail-Adresse ist bereits bestaetigt.",
+            "E-Mail-Adresse ist bereits bestätigt.",
         )
 
     try:
@@ -492,7 +507,7 @@ def resend_confirmation(
 
     queue_confirmation_email(background_tasks, user, verification)
 
-    return {"message": "Bestaetigungs-E-Mail wurde erneut gesendet."}
+    return {"message": "Bestätigungs-E-Mail wurde erneut gesendet."}
 
 
 @router.post("/forgot-password")
@@ -521,10 +536,10 @@ def forgot_password(
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_session)):
     token_row = consume_reset_token(db, payload.token)
     if not token_row:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token ist ungueltig oder abgelaufen.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token ist ungültig oder abgelaufen.")
     user = db.query(User).filter(User.id == token_row.user_id).first()
     if not user:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token gehoert zu keinem Nutzer.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token gehört zu keinem Nutzer.")
     user.hashed_password = hash_password(payload.new_password)
     user.failed_login_attempts = 0
     user.is_active = True
