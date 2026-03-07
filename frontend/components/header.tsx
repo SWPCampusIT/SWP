@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,30 @@ export default function Header() {
   const router = useRouter()
   const { toast } = useToast()
 
+  const loadPendingInvites = useCallback(
+    async (showLoading: boolean) => {
+      if (!isAuthenticated) return
+      if (showLoading) setInvitesLoading(true)
+      try {
+        const res = await fetch("/api/bookings/invites", { cache: "no-store" })
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          throw new Error(body?.detail || "Einladungen konnten nicht geladen werden.")
+        }
+        const invites = ((body?.invites ?? []) as InviteSummary[]).filter((invite) => invite.status === "pending")
+        setPendingInvites(invites)
+        setInviteError(null)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Einladungen konnten nicht geladen werden."
+        setPendingInvites([])
+        setInviteError(message)
+      } finally {
+        if (showLoading) setInvitesLoading(false)
+      }
+    },
+    [isAuthenticated],
+  )
+
   useEffect(() => {
     const handleScroll = () => {
       if (window.scrollY > 10) {
@@ -88,41 +112,18 @@ export default function Header() {
   }, [pathname])
 
   useEffect(() => {
-    if (!messageOpen || !isAuthenticated) {
+    if (!isAuthenticated) {
+      setPendingInvites([])
+      setInviteError(null)
       return
     }
-    let cancelled = false
-    setInvitesLoading(true)
-    fetch("/api/bookings/invites", { cache: "no-store" })
-      .then(async (res) => {
-        const body = await res.json().catch(() => null)
-        if (!res.ok) {
-          throw new Error(body?.detail || "Einladungen konnten nicht geladen werden.")
-        }
-        return body
-      })
-      .then((payload) => {
-        if (cancelled) return
-        const invites = ((payload?.invites ?? []) as InviteSummary[]).filter((invite) => invite.status === "pending")
-        setPendingInvites(invites)
-        setInviteError(null)
-      })
-      .catch((error) => {
-        if (cancelled) return
-        const message = error instanceof Error ? error.message : "Einladungen konnten nicht geladen werden."
-        setPendingInvites([])
-        setInviteError(message)
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setInvitesLoading(false)
-        }
-      })
+    loadPendingInvites(false)
+  }, [isAuthenticated, pathname, loadPendingInvites])
 
-    return () => {
-      cancelled = true
-    }
-  }, [messageOpen, isAuthenticated])
+  useEffect(() => {
+    if (!messageOpen || !isAuthenticated) return
+    loadPendingInvites(true)
+  }, [messageOpen, isAuthenticated, loadPendingInvites])
 
   const handleLogout = async () => {
     setIsLoggingOut(true)

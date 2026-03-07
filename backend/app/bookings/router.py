@@ -1,8 +1,11 @@
+import csv
 from datetime import datetime, timedelta
+from io import StringIO
 from typing import Tuple, List
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -27,6 +30,7 @@ from backend.app.models import (
     JoinBookingsResponse,
 )
 from backend.app.auth.router import require_session
+from backend.app.auth.permissions import require_roles
 from backend.app.bookings.policy import BookingPolicy
 from backend.app.constants import (
     BOOKING_INVITE_STATUSES,
@@ -63,6 +67,66 @@ from backend.app.bookings.mappers import (
 )
 
 router = APIRouter()
+
+
+def _booking_export_rows(entries: list[RoomBooking]) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for booking in entries:
+        owner_name = " ".join(
+            part for part in [booking.user.first_name if booking.user else None, booking.user.last_name if booking.user else None] if part
+        ).strip()
+        pending_invites = len([inv for inv in booking.invites if inv.status == BOOKING_INVITE_STATUSES["pending"]])
+        rows.append([
+            str(booking.booking_id),
+            booking.room.code,
+            booking.room.name or "",
+            booking.room.building_code,
+            str(booking.room.floor),
+            booking.start_time.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M"),
+            booking.end_time.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M"),
+            booking.purpose or "",
+            booking.group_type or "",
+            booking.status or "",
+            booking.user.email if booking.user else "",
+            owner_name,
+            str(booking.max_participants),
+            str(booking.confirmed_participants),
+            str(pending_invites),
+            str(booking.recurrence_id) if booking.recurrence_id else "",
+            booking.recurrence_end.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M") if booking.recurrence_end else "",
+        ])
+    return rows
+
+
+def _as_excel_xml(headers: list[str], rows: list[list[str]]) -> str:
+    def esc(value: str) -> str:
+        return (
+            value.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', "&quot;")
+            .replace("'", "&apos;")
+        )
+
+    xml_rows: list[str] = []
+    xml_rows.append("<Row>" + "".join(f"<Cell><Data ss:Type=\"String\">{esc(col)}</Data></Cell>" for col in headers) + "</Row>")
+    for row in rows:
+        xml_rows.append("<Row>" + "".join(f"<Cell><Data ss:Type=\"String\">{esc(str(col))}</Data></Cell>" for col in row) + "</Row>")
+
+    return (
+        "<?xml version=\"1.0\"?>"
+        "<?mso-application progid=\"Excel.Sheet\"?>"
+        "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" "
+        "xmlns:o=\"urn:schemas-microsoft-com:office:office\" "
+        "xmlns:x=\"urn:schemas-microsoft-com:office:excel\" "
+        "xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">"
+        "<Worksheet ss:Name=\"Buchungen\">"
+        "<Table>"
+        + "".join(xml_rows)
+        + "</Table>"
+        "</Worksheet>"
+        "</Workbook>"
+    )
 
 
 def _count_active_booking_units(db: Session, user_id: int, now_local: datetime) -> int:
@@ -162,6 +226,7 @@ def create_booking(
     owner_email = user.email.strip().lower()
     skipped_invites = []
     invite_blueprints = []
+    overridden_entries_for_notification: list[RoomBooking] = []
 
     if payload.invites:
         max_invites_allowed = _capacity_limit_for_policy(policy, room.capacity)
@@ -186,6 +251,8 @@ def create_booking(
                     status.HTTP_409_CONFLICT,
                     "Der Raum ist in diesem Zeitraum bereits belegt.",
                 )
+            if conflict.user_id != user.id:
+                overridden_entries_for_notification.append(conflict)
             cancel_booking(conflict)
         
         if conflicts:
@@ -246,6 +313,13 @@ def create_booking(
         new_invite_events = [(booking, inv) for inv in booking.invites]
         db.commit()
         db.refresh(booking)
+        if overridden_entries_for_notification:
+            queue_booking_cancellation_notification_emails(
+                background_tasks,
+                overridden_entries_for_notification,
+                cancelled_by_name=display_name(user),
+                actor_user_id=user.id,
+            )
         if new_invite_events:
             queue_invite_notification_emails(background_tasks, new_invite_events, display_name(user))
         return BookingCreateResponse(booking=booking_to_response(booking, skipped_invites=skipped_invites))
@@ -267,6 +341,7 @@ def create_booking(
     current_start = start_local
     failures: List[RecurringBookingFailure] = []
     created_bookings: List[RoomBooking] = []
+    skipped_conflict_weeks = 0
 
     while current_start <= recurrence_end_local:
         current_end = current_start + (end_local - start_local)
@@ -275,6 +350,8 @@ def create_booking(
             db.add(booking)
             created_bookings.append(booking)
         except HTTPException as exc:
+            if exc.status_code == status.HTTP_409_CONFLICT:
+                skipped_conflict_weeks += 1
             failures.append(
                 RecurringBookingFailure(
                     start_time=current_start,
@@ -287,11 +364,25 @@ def create_booking(
     if not created_bookings:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine der wiederholten Buchungen konnte angelegt werden.")
 
+    # Wenn Termine wegen Konflikten (Override nicht erlaubt) ausgelassen wurden,
+    # wird das Serienende um genau diese Anzahl Wochen erweitert.
+    if skipped_conflict_weeks > 0:
+        compensated_recurrence_end = recurrence_end_local + timedelta(days=7 * skipped_conflict_weeks)
+        for entry in created_bookings:
+            entry.recurrence_end = compensated_recurrence_end
+
     db.flush()
     new_invite_events = [(booking, inv) for booking in created_bookings for inv in booking.invites]
     db.commit()
     for b in created_bookings:
         db.refresh(b)
+    if overridden_entries_for_notification:
+        queue_booking_cancellation_notification_emails(
+            background_tasks,
+            overridden_entries_for_notification,
+            cancelled_by_name=display_name(user),
+            actor_user_id=user.id,
+        )
     if new_invite_events:
         queue_invite_notification_emails(background_tasks, new_invite_events, display_name(user))
 
@@ -398,6 +489,63 @@ def list_bookings(
 
     sorted_bookings = sorted(booking_map.values(), key=lambda entry: entry.start_time)
     return RoomBookingListResponse(bookings=sorted_bookings)
+
+
+@router.get("/export")
+def export_bookings(
+    format: str = Query("csv", pattern="^(csv|excel)$"),
+    session_info: Tuple[str, User] = Depends(require_session),
+    db: Session = Depends(get_session),
+):
+    _, user = session_info
+    require_roles(user, {"admin"}, "Nur Admins dürfen Buchungsdaten exportieren.")
+
+    entries = (
+        db.query(RoomBooking)
+        .options(joinedload(RoomBooking.room), joinedload(RoomBooking.user), selectinload(RoomBooking.invites))
+        .order_by(RoomBooking.start_time.asc())
+        .all()
+    )
+    headers = [
+        "Buchung-ID",
+        "Raumcode",
+        "Raumname",
+        "Gebäude",
+        "Etage",
+        "Startzeit",
+        "Endzeit",
+        "Zweck",
+        "Gruppentyp",
+        "Status",
+        "Organisator E-Mail",
+        "Organisator Name",
+        "Max. Teilnehmer",
+        "Bestätigt",
+        "Ausstehende Einladungen",
+        "Serien-ID",
+        "Serienende",
+    ]
+    rows = _booking_export_rows(entries)
+    timestamp = datetime.now(tz=LOCAL_TZ).strftime("%Y%m%d_%H%M%S")
+
+    if format == "excel":
+        xml_content = _as_excel_xml(headers, rows)
+        return Response(
+            content=xml_content.encode("utf-8"),
+            media_type="application/vnd.ms-excel; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="buchungsdaten_{timestamp}.xls"'},
+        )
+
+    stream = StringIO()
+    writer = csv.writer(stream, delimiter=";")
+    writer.writerow(headers)
+    writer.writerows(rows)
+    csv_content = "\ufeff" + stream.getvalue()
+    return Response(
+        content=csv_content.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="buchungsdaten_{timestamp}.csv"'},
+    )
 
 
 @router.get("/invites", response_model=BookingInviteListResponse)
@@ -557,20 +705,40 @@ def add_invites_to_booking(
     # valide und vorbereiten
     owner_email = normalize_email(user.email)
     normalized_invites, skipped_initial = process_invites(payload.invites, policy, db, owner_email)
-    
+
+    if skipped_initial:
+        skipped_display = ", ".join(sorted(set(skipped_initial)))
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Folgende Nutzer existieren nicht im System oder sind nicht einladbar: {skipped_display}",
+        )
+
     if not normalized_invites:
-        return AddInvitesResult(bookings=[booking_to_response(booking, skipped_invites=skipped_initial)], failures=[], skipped_invites=skipped_initial)
+        return AddInvitesResult(bookings=[booking_to_response(booking)], failures=[], skipped_invites=[])
 
     def _active_invite_count(b: RoomBooking) -> int:
         return len([inv for inv in b.invites if inv.status != BOOKING_INVITE_STATUSES["cancelled"]])
 
+    def _pending_invite_count(b: RoomBooking) -> int:
+        return len([inv for inv in b.invites if inv.status == BOOKING_INVITE_STATUSES["pending"]])
+
     def _add_invites_to_booking(target: RoomBooking):
         existing_emails = {inv.invitee_email.lower() for inv in target.invites if inv.status != BOOKING_INVITE_STATUSES["cancelled"]}
         new_invites = []
+        already_invited: list[str] = []
         for inv in normalized_invites:
             email = normalize_email(inv.invitee_email)
             if email in existing_emails:
+                already_invited.append(email)
                 continue
+        if already_invited:
+            duplicates = ", ".join(sorted(set(already_invited)))
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Folgende Nutzer sind bereits eingeladen: {duplicates}",
+            )
+        for inv in normalized_invites:
+            email = normalize_email(inv.invitee_email)
             new_invites.append(
                 RoomBookingInvite(invitee_email=email, invitee_name=inv.invitee_name)
             )
@@ -584,7 +752,9 @@ def add_invites_to_booking(
                 status.HTTP_400_BAD_REQUEST,
                 "Zu viele Einladungen für diesen Raum.",
             )
-        if target.confirmed_participants + _active_invite_count(target) + len(new_invites) > target.max_participants:
+        # confirmed_participants enthält Organisator + akzeptierte Einladungen.
+        # Für die Kapazitätsprüfung dürfen daher nur ausstehende Einladungen addiert werden.
+        if target.confirmed_participants + _pending_invite_count(target) + len(new_invites) > target.max_participants:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 "Teilnehmerzahl überschreitet die Raumkapazität.",
@@ -756,6 +926,9 @@ def update_booking(
                 .filter(RoomBooking.recurrence_id == booking.recurrence_id)
                 .all()
             )
+            active_series_entries = [entry for entry in series_entries if entry.status not in CANCELLED_BOOKING_STATES]
+            planned_series_slots = int(((series_end_local.date() - series_start_local.date()).days // 7) + 1)
+            remaining_extra_slots = max(0, planned_series_slots - len(active_series_entries))
 
             updated_entries: list[RoomBooking] = []
             for entry in series_entries:
@@ -782,6 +955,8 @@ def update_booking(
                     for conflict in conflicts:
                         if not policy.can_override(conflict.user):
                              raise HTTPException(status.HTTP_409_CONFLICT, "Der Raum ist in diesem Zeitraum bereits belegt.")
+                        if conflict.user_id != user.id:
+                            cancelled_entries_for_notification.append(conflict)
                         cancel_booking(conflict)
 
                     entry.start_time = target_start
@@ -819,6 +994,11 @@ def update_booking(
                 updated_entries.append(entry)
 
             if payload.add_date:
+                if remaining_extra_slots <= 0:
+                    raise HTTPException(
+                        status.HTTP_400_BAD_REQUEST,
+                        "Es sind keine zusätzlichen Serientermine mehr verfügbar.",
+                    )
                 target_date_local = to_local_timezone(payload.add_date)
                 target_start = base_start.replace(
                     year=target_date_local.year,
@@ -828,6 +1008,12 @@ def update_booking(
                 target_end = target_start + duration
                 if target_start < now_local:
                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vergangene Zeiträume können nicht gebucht werden.")
+                earliest_allowed_start = series_start_local - timedelta(days=7 * remaining_extra_slots)
+                if target_start < earliest_allowed_start:
+                    raise HTTPException(
+                        status.HTTP_400_BAD_REQUEST,
+                        "Der gewählte Termin liegt zu weit vor dem Serienstart.",
+                    )
                 if target_start > series_end_local:
                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "Termin liegt nach dem Serienende.")
                 if target_start.isoweekday() != series_start_local.isoweekday():
@@ -865,6 +1051,8 @@ def update_booking(
                 for conflict in conflicts:
                     if not policy.can_override(conflict.user):
                             raise HTTPException(status.HTTP_409_CONFLICT, "Der Raum ist bereits belegt.")
+                    if conflict.user_id != user.id:
+                        cancelled_entries_for_notification.append(conflict)
                     cancel_booking(conflict)
 
                 # Validation logic that was in _ensure_no_overlap_for_user_student & _ensure_student_active_booking_limit
@@ -946,6 +1134,8 @@ def update_booking(
                 for conflict in conflicts:
                     if not policy.can_override(conflict.user):
                         raise HTTPException(status.HTTP_409_CONFLICT, "Der Raum ist in diesem Zeitraum bereits belegt.")
+                    if conflict.user_id != user.id:
+                        cancelled_entries_for_notification.append(conflict)
                     cancel_booking(conflict)
 
                 booking.start_time = new_start
@@ -985,7 +1175,7 @@ def update_booking(
 
     booking.updated_at = datetime.now(tz=LOCAL_TZ)
     db.commit()
-    if payload.cancel and cancelled_entries_for_notification:
+    if cancelled_entries_for_notification:
         queue_booking_cancellation_notification_emails(
             background_tasks,
             cancelled_entries_for_notification,

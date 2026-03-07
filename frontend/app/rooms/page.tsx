@@ -84,6 +84,7 @@ export default function RoomsPage() {
   const [error, setError] = useState<string | null>(null)
   const [me, setMe] = useState<MeInfo | null>(null)
   const [adminLoading, setAdminLoading] = useState(false)
+  const [exportLoading, setExportLoading] = useState(false)
   const [adminUsers, setAdminUsers] = useState<AdminManagedUser[]>([])
   const [adminUsersLoading, setAdminUsersLoading] = useState(false)
   const [adminView, setAdminView] = useState<"rooms" | "users" | "buildings" | null>(null)
@@ -606,6 +607,43 @@ export default function RoomsPage() {
     }
   }
 
+  const handleExportBookings = async (format: "csv" | "excel") => {
+    setExportLoading(true)
+    try {
+      const response = await fetch(`/api/bookings/export?format=${format}`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      })
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        throw new Error(body?.detail || "Export fehlgeschlagen.")
+      }
+
+      const blob = await response.blob()
+      const disposition = response.headers.get("content-disposition") || ""
+      const match = disposition.match(/filename=\"?([^\";]+)\"?/)
+      const fallback = `buchungsdaten.${format === "excel" ? "xls" : "csv"}`
+      const filename = (match?.[1] || fallback).trim()
+
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+
+      toast({ title: "Export gestartet", description: `Buchungsdaten wurden als ${format.toUpperCase()} exportiert.` })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Export fehlgeschlagen."
+      toast({ title: "Fehler", description: message, variant: "destructive" })
+    } finally {
+      setExportLoading(false)
+    }
+  }
+
   const filteredRooms = useMemo(() => {
     const hasTimeRange = Boolean(timeStart && timeEnd)
     const availableCodeSet = hasTimeRange && availabilityRoomCodes ? new Set(availabilityRoomCodes) : null
@@ -755,6 +793,28 @@ export default function RoomsPage() {
                       >
                         Admin: Gebäude verwalten
                       </Button>
+                    </div>
+                    <div className="rounded-md border p-3 space-y-2">
+                      <p className="text-sm font-medium">Export von Buchungsdaten</p>
+                      <p className="text-xs text-muted-foreground">Raumbelegungen als CSV oder Excel herunterladen.</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => handleExportBookings("csv")}
+                          disabled={exportLoading}
+                        >
+                          CSV exportieren
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => handleExportBookings("excel")}
+                          disabled={exportLoading}
+                        >
+                          Excel exportieren
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
