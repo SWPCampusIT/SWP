@@ -35,6 +35,13 @@ def _normalize_building_code(value: str) -> str:
     return (value or "").strip().upper()
 
 
+def _can_book_reserved_room(user_obj: User | None) -> bool:
+    if not user_obj:
+        return False
+    policy = BookingPolicy(user_obj)
+    return policy.priority >= 40
+
+
 def _parse_hour_rows(payload_hours):
     seen_weekdays: set[int] = set()
     parsed: list[tuple[int, time, time]] = []
@@ -410,6 +417,8 @@ def get_room(
         _build_week_bookings(db, room, start_date, current_user=current_user) if current_user else []
     )
     is_bookable = room.status not in UNBOOKABLE_ROOM_STATES
+    if room.status == "reserviert" and _can_book_reserved_room(current_user):
+        is_bookable = True
     bookable_reason = None
     if not is_bookable:
         bookable_reason = f"Dieser Raum ist aktuell nicht buchbar (Status: {room.status})."

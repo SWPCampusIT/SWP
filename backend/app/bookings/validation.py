@@ -19,7 +19,13 @@ from backend.app.constants import (
 from backend.db.models import BuildingHours, Room, RoomBooking, RoomBookingInvite, User
 
 
-def ensure_room_bookable(room: Room) -> None:
+def _can_book_reserved_room(policy: BookingPolicy) -> bool:
+    return policy.priority >= 40
+
+
+def ensure_room_bookable(room: Room, policy: BookingPolicy) -> None:
+    if room.status == ROOM_STATUSES["reserviert"] and _can_book_reserved_room(policy):
+        return
     if room.status in UNBOOKABLE_ROOM_STATES:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

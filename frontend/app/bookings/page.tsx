@@ -94,10 +94,7 @@ const getStudyGroupBadgeMeta = (groupType: string | null | undefined) => {
       className: "bg-blue-50 text-blue-700 border-blue-200",
     }
   }
-  return {
-    label: "Keine Lerngruppe",
-    className: "bg-slate-50 text-slate-700 border-slate-200",
-  }
+  return null
 }
 
 const getBookingOwnershipBadgeMeta = (booking: BookingItem, viewer: MeInfo | null) => {
@@ -128,10 +125,7 @@ const getBookingOwnershipBadgeMeta = (booking: BookingItem, viewer: MeInfo | nul
     .some((role) => PRIVILEGED_ROLES.has(role))
 
   if (viewerIsPrivileged) {
-    return {
-      label: "Fremde Buchung",
-      className: "bg-violet-50 text-violet-700 border-violet-200",
-    }
+    return null
   }
 
   return {
@@ -860,8 +854,8 @@ export default function BookingsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge>
-                  <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge>
+                  {ownershipMeta ? <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge> : null}
+                  {studyGroupMeta ? <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge> : null}
                   {renderStatusBadge(primary)}
                   <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
                     {`${primary.confirmed_participants}/${primary.max_participants} Teilnehmer`}
@@ -1079,8 +1073,8 @@ export default function BookingsPage() {
                   </Link>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge>
-                  <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge>
+                  {ownershipMeta ? <Badge className={ownershipMeta.className}>{ownershipMeta.label}</Badge> : null}
+                  {studyGroupMeta ? <Badge className={studyGroupMeta.className}>{studyGroupMeta.label}</Badge> : null}
                   {renderStatusBadge(booking)}
                   <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
                     {`${booking.confirmed_participants}/${booking.max_participants} Teilnehmer`}
@@ -1277,9 +1271,15 @@ export default function BookingsPage() {
               </DialogHeader>
               <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className={getBookingOwnershipBadgeMeta(detailBooking, me).className}>
-                    {getBookingOwnershipBadgeMeta(detailBooking, me).label}
-                  </Badge>
+                  {(() => {
+                    const ownershipMeta = getBookingOwnershipBadgeMeta(detailBooking, me)
+                    if (!ownershipMeta) return null
+                    return (
+                      <Badge variant="outline" className={ownershipMeta.className}>
+                        {ownershipMeta.label}
+                      </Badge>
+                    )
+                  })()}
                   <Badge variant="outline" className="text-green-800 border-green-200 bg-green-50">
                     {BOOKING_STATUS_LABELS[detailBooking.status.toLowerCase()]?.label ?? detailBooking.status}
                   </Badge>

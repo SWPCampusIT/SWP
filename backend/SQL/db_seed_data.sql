@@ -377,6 +377,7 @@ INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('d362adf5-1d58-4d6c-80f4-646dbd949925', 'AWX-XX', 'A', 0, 0, 'AWX-XX', 20, 'buchbar', true, true, true, NULL, NULL, NULL, 'Importierte HSBO-Raumdaten', '2025-12-06 17:53:39.438618+00', '2025-12-07 16:25:52.493747+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('76573785-ef10-42b9-96df-fec37162d6c9', 'X0-TEST', 'X', 2, 21, NULL, 20, 'buchbar', true, false, false, NULL, NULL, NULL, NULL, '2026-03-03 14:51:57.251576+00', '2026-03-07 15:06:31.326165+00');
 INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('d21daaec-166b-4127-a2e3-a5c241021e86', 'X1-TEST2', 'X', 1, 3, NULL, 3, 'wartung', false, false, false, NULL, NULL, NULL, NULL, '2026-03-07 15:21:12.608722+00', '2026-03-07 15:21:54.992162+00');
+INSERT INTO public.rooms (room_id, code, building_code, floor, room_number, name, capacity, status, has_beamer, has_hdmi, has_hybrid, image_url, location_note, map_coordinates, description, created_at, updated_at) VALUES ('3f767315-edcc-442c-94f3-67bbbd983dd8', 'X2-TEST3', 'X', 2, 5, NULL, 15, 'reserviert', true, true, true, NULL, NULL, NULL, NULL, '2026-03-08 16:21:05.485081+00', '2026-03-08 16:21:05.485081+00');
 
 
 --
@@ -1064,8 +1065,7 @@ INSERT INTO public.room_booking_invites (invite_id, booking_id, invitee_email, i
 -- Data for Name: sessions; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('QKbfXw9Z-eUt-PfC2KK5kN7H1D3je5gR1ZE-mCCno6bc39SZWNmn-1tjnlXoKuMq7PZ3eIf8_FJj5VYYbAuvOg', 1, '2026-03-07 23:06:02.968583+00', '2031-11-20 07:21:48.000915+00', '2026-03-07 23:21:48.000915+00');
-INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('JHCNhUgHi6cu3FUpyL7W6ltEDY63vLXlYstd72G2FrGRPXC_6vMlEBQ9EIMQhxzVtf0enfNvdhd7VvGCmYoipw', 6, '2026-03-07 23:03:17.19774+00', '2031-11-20 07:05:26.810311+00', '2026-03-07 23:05:26.810311+00');
+INSERT INTO public.sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('ADDS9UWv6KPd9Ye4A9UzeHSnzQQOssdBn2hSe4qDJI0mMp8eVjqN1IiMxKMawBgLgl9dMR4MnieT-X5CXvbmlQ', 6, '2026-03-08 16:26:24.916496+00', '2031-11-21 00:26:39.093423+00', '2026-03-08 16:26:39.093423+00');
 
 
 --

@@ -198,7 +198,7 @@ def create_booking(
     if not room:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Der angegebene Raum existiert nicht.")
     #sicherstellen das der Raum überhaupt buchbar ist
-    ensure_room_bookable(room)
+    ensure_room_bookable(room, policy)
 
     start_local = to_local_timezone(payload.start_time)
     end_local = to_local_timezone(payload.end_time)
@@ -1244,7 +1244,7 @@ def join_public_booking(
     )
     if not booking:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Buchung wurde nicht gefunden.")
-    ensure_room_bookable(booking.room)
+    ensure_room_bookable(booking.room, policy)
     if booking.group_type != "public":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Beitritt ist nur für Lerngruppen möglich.")
     if booking.user_id == user.id:

@@ -248,9 +248,9 @@ export default async function RoomDetailPage({
   }
   const UNBOOKABLE_ROOM_STATUSES = new Set(["gesperrt", "wartung"])
   const statusLabel = STATUS_LABELS[room.status] ?? room.status
-  const isBookable = room.status === "buchbar"
+  const isBookable = payload.is_bookable
   const isHardBlocked = UNBOOKABLE_ROOM_STATUSES.has(room.status)
-  const statusBadge = isBookable ? (
+  const statusBadge = room.status === "buchbar" ? (
     <Badge className="bg-green-100 text-green-800 hover:bg-green-100">{statusLabel}</Badge>
   ) : (
     <Badge className="bg-red-100 text-red-700 hover:bg-red-100">{statusLabel}</Badge>
