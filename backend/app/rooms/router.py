@@ -28,7 +28,7 @@ router = APIRouter()
 
 def _ensure_admin(user_obj: User) -> None:
     policy = BookingPolicy(user_obj)
-    policy.check_admin_permissions()
+    policy.check_manage_rooms_permission()
 
 
 def _normalize_building_code(value: str) -> str:

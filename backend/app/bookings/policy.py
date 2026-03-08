@@ -3,10 +3,11 @@ from fastapi import HTTPException, status
 from backend.db.models import User
 from backend.app.constants import BOOKING_ROLE_CONFIG
 
-ROLE_ALIASES = {
-    "fac": "faculty",
-}
-
+"""
+In Buchungsrouten wird pro Request eine policy = BookingPolicy(user) Instanz erstellt, die die Berechtigungen des Users zusammenfasst.
+Die Policy-Instanz hat Methoden, um die Berechtigungen zu checken, z.B. ob der User eine Buchung bearbeiten darf 
+oder ob er die Anzahl seiner aktiven Buchungen überschritten hat.
+"""
 
 class BookingPolicy:
     def __init__(self, user: User):
@@ -14,6 +15,7 @@ class BookingPolicy:
         self.roles = self._get_roles()
         self.config = self._get_config()
 
+    # Alle Rollen des Users sammeln (z.B. "admin", "prof", "student"), Normalisierung: trim + lower
     def _get_roles(self):
         if not self.user:
             return set()
@@ -22,9 +24,10 @@ class BookingPolicy:
             if not role or not role.name:
                 continue
             normalized = role.name.strip().lower()
-            roles.add(ROLE_ALIASES.get(normalized, normalized))
+            roles.add(normalized)
         return roles
 
+    # Best Dictonary aus den Rollen des Users ziehen, um damit die Prio herauszufinden. Default: Student
     def _get_config(self):
         # Standard: Student
         best_config = BOOKING_ROLE_CONFIG["student"]
@@ -41,6 +44,7 @@ class BookingPolicy:
         
         return best_config
 
+    # Methoden um die Berechtigungen zu checken, z.B. ob der User eine Buchung bearbeiten darf oder ob er die Anzahl seiner aktiven Buchungen überschritten hat
     @property
     def priority(self) -> int:
         return self.config["priority"]
@@ -79,14 +83,15 @@ class BookingPolicy:
             parsed = 1
         return parsed if parsed > 0 else 1
 
-    def check_admin_permissions(self):
+    def check_manage_rooms_permission(self):
         """Raises 403 if the user lacks administrative permissions for room management."""
         if not self.can_manage_rooms:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Nur Admins dürfen diese Aktion ausführen."
+                "Nur priviligierte Benutzer dürfen diese Aktion ausführen. Bitte an den Support wenden!"
             )
 
+    # Validierung der Buchungsanfrage, z.B. ob die Dauer die erlaubte Maximaldauer für die Rolle überschreitet oder ob der User Kursveranstaltungen buchen darf
     def validate_request(self, start: datetime, end: datetime, group_type: str | None = None):
         # Duration Check
         max_hours = self.config.get("max_duration")
@@ -104,7 +109,7 @@ class BookingPolicy:
                 status.HTTP_403_FORBIDDEN,
                 "Ihre Rolle berechtigt nicht zum Buchen von Kursveranstaltungen."
             )
-
+    # Validierung Anzahl aktiver Buchungen
     def check_active_limit(self, current_count: int):
         limit = self.config.get("max_active_bookings")
         if limit is not None and current_count > limit:
@@ -113,21 +118,22 @@ class BookingPolicy:
                  f"Maximale Anzahl aktiver Buchungen ({limit}) erreicht."
              )
 
+    # Überprüfen ob die Buchung anderer User bearbeitet/gelöscht werden darf (Konfliktlösung)
     def can_override(self, other_user: User) -> bool:
         """
-        Prueft ob dieser User einen anderen User 'ueberstimmen' darf (fuer Konfliktlösung).
-        Regel: Eigene Priority muss HEHER sein als die des anderen.
-        Gleichstand (z.B. Prof vs Prof) reicht NICHT zum Kicken.
+        Regel: Eigene Priority muss Höher sein als die des anderen.
+        Gleichstand (z.B. Prof vs Prof) reicht NICHT zum ausschließen.
         """
         if not other_user:
-            return True # Zombies koennen ueberschrieben werden
+            return True # Falls Zombies entstehen, können diese überschrieben werden
         other_policy = BookingPolicy(other_user)
         return self.priority > other_policy.priority
 
+    # Überprüfen ob gelöscht werden darf!
     def can_edit_booking(self, booking_owner_id: int, booking_owner: User) -> bool:
         """
-        Prueft ob dieser User eine Buchung bearbeiten/stornieren darf.
-        Regel: Eigene Buchung ODER hoehere Prioritaet als der Owner.
+        Prüft ob dieser User eine Buchung stornieren darf.
+        Regel: Eigene Buchung ODER höhere Prio als der Owner.
         """
         if self.user.id == booking_owner_id:
             return True

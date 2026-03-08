@@ -33,7 +33,7 @@ LOCAL_TZ = ZoneInfo(BOOKING_TIMEZONE)
 MAX_RECURRENCE_MONTHS = int(os.getenv("MAX_RECURRENCE_MONTHS", "6"))
 EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "CampusSpace Team")
 
-# Konfiguration der Rollen-Rechte (Priority: hoeher schlaegt niedriger)
+# Konfiguration der Rollen-Rechte (Priority: höher schlägt niedriger)
 BOOKING_ROLE_CONFIG = {
     "admin": {
         "priority": 100,
