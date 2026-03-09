@@ -60,8 +60,8 @@ BOOKING_ROLE_CONFIG = {
     },
     "faculty": {
         "priority": 40,
-        "max_duration": int(os.getenv("FACULTY_MAX_DURATION_HOURS", "8")),
-        "max_active_bookings": int(os.getenv("FACULTY_MAX_ACTIVE_BOOKINGS", "5")),
+        "max_duration": None,
+        "max_active_bookings": None,
         "can_recur": True,
         "can_invite_external": True,
         "view_all": False,
