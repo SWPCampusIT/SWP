@@ -119,6 +119,15 @@ function Volume-Exists {
 function Remove-Volume {
     param([string]$Name)
     if (Volume-Exists -Name $Name) {
+        $attachedContainers = docker ps -a --filter "volume=$Name" --format "{{.ID}}" 2>$null
+        if ($attachedContainers) {
+            Write-Warn "Volume $Name wird von vorhandenen Containern genutzt. Entferne diese zuerst..."
+            foreach ($containerId in $attachedContainers) {
+                if (-not [string]::IsNullOrWhiteSpace($containerId)) {
+                    docker rm -f $containerId *> $null
+                }
+            }
+        }
         Write-Info "Entferne Volume $Name..."
         docker volume rm $Name *> $null
     }

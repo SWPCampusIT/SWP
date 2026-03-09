@@ -20,7 +20,6 @@ type RoomInfo = {
   code: string
   building_code: string
   floor: number
-  name: string | null
 }
 
 type BookingInvite = {

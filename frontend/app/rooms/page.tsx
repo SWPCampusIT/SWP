@@ -17,7 +17,6 @@ type Room = {
   building_code: string
   floor: number
   room_number: number
-  name: string | null
   capacity: number
   status: string
   has_beamer: boolean

@@ -11,7 +11,6 @@ type MeResponse = {
 
 type RoomPayload = {
   code: string
-  name: string | null
   building_code: string
   floor: number
 }

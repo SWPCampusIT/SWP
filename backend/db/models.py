@@ -119,7 +119,6 @@ class Room(Base):
     building_code = Column(String(10), nullable=False)
     floor = Column(Integer, nullable=False)
     room_number = Column(Integer, nullable=False)
-    name = Column(String(100))
     capacity = Column(Integer, nullable=False, server_default=text("0"))
     status = Column(
         Enum("buchbar", "reserviert", "gesperrt", "wartung", name="room_status", create_type=False),

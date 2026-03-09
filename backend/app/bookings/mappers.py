@@ -82,7 +82,6 @@ def invite_to_summary(invite: RoomBookingInvite) -> BookingInviteSummaryOut:
         status=invite.status,
         booking_id=booking.booking_id,
         room_code=room.code,
-        room_name=room.name,
         building_code=room.building_code,
         floor=room.floor,
         start_time=booking.start_time,

@@ -17,7 +17,6 @@ type InviteSummary = {
   invite_id: number
   invite_code: string
   room_code: string
-  room_name: string | null
   building_code: string
   floor: number
   start_time: string
@@ -355,7 +354,6 @@ export default function Header() {
                         <div>
                           <p className="text-lg font-semibold">
                             Raum {invite.room_code}
-                            {invite.room_name ? ` · ${invite.room_name}` : ""}
                           </p>
                           <p className="text-sm text-muted-foreground">
                             {formatInviteRange(invite.start_time, invite.end_time)}

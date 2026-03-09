@@ -14,7 +14,6 @@ type PlannerEntry = {
   booking_id: string
   room: {
     code: string
-    name: string | null
     building_code: string
     floor: number
   }

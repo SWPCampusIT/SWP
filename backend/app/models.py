@@ -107,7 +107,6 @@ class RoomOut(BaseModel):
     building_code: str
     floor: int
     room_number: int
-    name: str | None
     capacity: int
     status: str
     has_beamer: bool
@@ -229,7 +228,6 @@ class RoomCreateIn(BaseModel):
     has_beamer: bool = True
     has_hdmi: bool = True
     has_hybrid: bool = False
-    name: str | None = None
     description: str | None = None
 
     @field_validator("code")
@@ -274,7 +272,6 @@ class RoomUpdateIn(BaseModel):
     has_beamer: bool | None = None
     has_hdmi: bool | None = None
     has_hybrid: bool | None = None
-    name: str | None = None
     description: str | None = None
 
     @field_validator("code")
@@ -428,7 +425,6 @@ class BookingInviteSummaryOut(BaseModel):
     status: str
     booking_id: UUID
     room_code: str
-    room_name: str | None
     building_code: str
     floor: int
     start_time: datetime

@@ -73,7 +73,6 @@ BOOKING_ROLE_CONFIG = {
         "priority": 10,
         "max_duration": int(os.getenv("STUDENT_MAX_DURATION_HOURS", "4")),
         "max_active_bookings": int(os.getenv("STUDENT_MAX_ACTIVE_BOOKINGS", "3")),
-        "can_recur": False,
         "can_invite_external": False,
         "view_all": False,
         "can_book_courses": False,

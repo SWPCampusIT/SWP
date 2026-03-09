@@ -79,7 +79,6 @@ def _booking_export_rows(entries: list[RoomBooking]) -> list[list[str]]:
         rows.append([
             str(booking.booking_id),
             booking.room.code,
-            booking.room.name or "",
             booking.room.building_code,
             str(booking.room.floor),
             booking.start_time.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M"),
@@ -509,7 +508,6 @@ def export_bookings(
     headers = [
         "Buchung-ID",
         "Raumcode",
-        "Raumname",
         "Gebäude",
         "Etage",
         "Startzeit",

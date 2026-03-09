@@ -7,7 +7,6 @@ type InviteDetail = {
   invite: {
     invite_code: string
     room_code: string
-    room_name: string | null
     building_code: string
     floor: number
     start_time: string
@@ -55,7 +54,6 @@ export default async function InvitePage({ params }: { params: InvitePageParams 
           <p className="text-xl font-semibold">{invite.invite_code}</p>
         </div>
         <h1 className="text-3xl font-bold mb-2">Einladung für Raum {invite.room_code}</h1>
-        {invite.room_name && <p className="text-lg text-muted-foreground mb-4">{invite.room_name}</p>}
         <div className="space-y-3 text-sm text-muted-foreground">
           <p>Gebäude {invite.building_code}, {invite.floor}. Etage</p>
           <p>{formatInviteRange(invite.start_time, invite.end_time)}</p>

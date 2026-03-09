@@ -1,10 +1,8 @@
 import { notFound } from "next/navigation"
 import { cookies } from "next/headers"
 import Link from "next/link"
-import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Clock, MapPin, Monitor, Users, Wifi } from "lucide-react"
 import RoomBookingForm from "@/components/room-booking-form"
@@ -17,7 +15,6 @@ type RoomDetail = {
     building_code: string
     floor: number
     room_number: number
-    name: string | null
     capacity: number
     status: string
     has_beamer: boolean
@@ -274,7 +271,7 @@ export default async function RoomDetailPage({
             <MapPin className="h-4 w-4 mr-1" />
             <span>{locationLabel}</span>
           </div>
-          {room.name && <p className="text-muted-foreground text-sm mt-1">{room.name}</p>}
+          <p className="text-muted-foreground text-sm mt-1">{room.code}</p>
           {!isBookable && isHardBlocked && (
             <p className="text-red-600 text-sm mt-2">{bookableReason ?? "Dieser Raum ist aktuell nicht buchbar."}</p>
           )}
@@ -283,165 +280,140 @@ export default async function RoomDetailPage({
 
       <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,2.2fr)_minmax(250px,0.7fr)]">
         <div className="space-y-8">
-          <Card>
-            <CardContent className="p-0">
-              <div className="relative aspect-video">
-                <Image
-                  src="/placeholder.svg"
-                  alt={`Bild von Raum ${room.code}`}
-                  fill
-                  className="object-cover"
-                />
+          <Card id="planner" className="scroll-mt-24">
+            <CardHeader>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <CardTitle>Wochenplaner</CardTitle>
+                    <WeekPicker
+                      roomCode={room.code}
+                      initialStartDateISO={formatISODate(weekStart)}
+                      hash="#planner"
+                    />
+                  </div>
+                  <CardDescription>
+                    {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                      weekStart,
+                    )}{" "}
+                    –{" "}
+                    {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+                      new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000),
+                    )}
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2 text-sm">
+                  <Link
+                    href={`/rooms/${room.code}?start_date=${formatISODate(prevWeekStart)}#planner`}
+                    className="text-blue-600 hover:underline"
+                  >
+                    ← Vorige Woche
+                  </Link>
+                  <Link
+                    href={`/rooms/${room.code}?start_date=${formatISODate(nextWeekStart)}#planner`}
+                    className="text-blue-600 hover:underline"
+                  >
+                    Nächste Woche →
+                  </Link>
+                  <Link
+                    href={`/rooms/${room.code}#planner`}
+                    className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700 hover:bg-blue-100"
+                  >
+                    Aktuelle Woche
+                  </Link>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-t-lg border border-b-0 bg-muted/40 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <div className="px-2 py-3 text-center">Zeit</div>
+                  {plannerDays.map((day) => (
+                    <div key={`${day.isoDate}-header`} className="px-2 py-3 text-center text-foreground">
+                      <div className="text-xs font-semibold">{day.label}</div>
+                      <div className="text-[10px] font-normal text-muted-foreground">
+                        {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div
+                  className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-b-lg border bg-background"
+                  style={{ height: `${calendarHeight}px` }}
+                >
+                  <div className="relative border-r bg-muted/30">
+                    {calendarRows.map((hour) => (
+                      <div
+                        key={`hour-${hour}`}
+                        className="flex h-12 items-start justify-end pr-2 text-[11px] text-muted-foreground"
+                      >
+                        <span>{String(hour).padStart(2, "0")}:00</span>
+                      </div>
+                    ))}
+                  </div>
+                  {plannerDays.map((day) => (
+                    <div
+                      key={`${day.isoDate}-column`}
+                      className="relative border-l border-muted-foreground/20 bg-background"
+                    >
+                      <div className="absolute inset-0 pointer-events-none">
+                        {calendarRows.map((hour) => (
+                          <div
+                            key={`${day.isoDate}-grid-${hour}`}
+                            className="h-12 border-t border-dashed border-muted-foreground/20"
+                          />
+                        ))}
+                      </div>
+                      <div className="relative h-full">{renderDayEntries(day.entries)}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          <Tabs defaultValue="details">
-            <TabsList>
-              <TabsTrigger value="details">Details</TabsTrigger>
-            </TabsList>
-            <TabsContent value="details" className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Ausstattung</CardTitle>
-                  <CardDescription>Alle Details zur Raumausstattung</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex items-center gap-2">
-                      <Users className="h-5 w-5 text-blue-600" />
-                      <span>{room.capacity} Sitzplätze</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Monitor className="h-5 w-5 text-blue-600" />
-                      <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Wifi className="h-5 w-5 text-blue-600" />
-                      <span>WLAN verfügbar</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <svg
-                        className="h-5 w-5 text-blue-600"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          d="M22 9H2M14 17H18M6 13V5M18 13V5M10 13V5M14 13V5M6 17H10M6 21V17M10 21V17"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      <span>{room.has_hdmi ? "HDMI-Anschluss" : "HDMI nicht verfügbar"}</span>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-4">
-                    {room.description ?? "Weitere Informationen folgen in Kürze."}
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card id="planner" className="scroll-mt-24">
-                <CardHeader>
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <CardTitle>Wochenplaner</CardTitle>
-                        <WeekPicker
-                          roomCode={room.code}
-                          initialStartDateISO={formatISODate(weekStart)}
-                          hash="#planner"
-                        />
-                      </div>
-                      <CardDescription>
-                        {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
-                          weekStart,
-                        )}{" "}
-                        –{" "}
-                        {new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
-                          new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000),
-                        )}
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-sm">
-                      <Link
-                        href={`/rooms/${room.code}?start_date=${formatISODate(prevWeekStart)}#planner`}
-                        className="text-blue-600 hover:underline"
-                      >
-                        ← Vorige Woche
-                      </Link>
-                      <Link
-                        href={`/rooms/${room.code}?start_date=${formatISODate(nextWeekStart)}#planner`}
-                        className="text-blue-600 hover:underline"
-                      >
-                        Nächste Woche →
-                      </Link>
-                      <Link
-                        href={`/rooms/${room.code}#planner`}
-                        className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700 hover:bg-blue-100"
-                      >
-                        Aktuelle Woche
-                      </Link>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div className="overflow-x-auto">
-                      <div className="min-w-[960px]">
-                        <div className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-t-lg border border-b-0 bg-muted/40 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          <div className="px-2 py-3 text-center">Zeit</div>
-                          {plannerDays.map((day) => (
-                            <div key={`${day.isoDate}-header`} className="px-2 py-3 text-center text-foreground">
-                              <div className="text-xs font-semibold">{day.label}</div>
-                              <div className="text-[10px] font-normal text-muted-foreground">
-                                {day.entries.length} Buchung{day.entries.length === 1 ? "" : "en"}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <div
-                          className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] rounded-b-lg border bg-background"
-                          style={{ height: `${calendarHeight}px` }}
-                        >
-                          <div className="relative border-r bg-muted/30">
-                            {calendarRows.map((hour) => (
-                              <div
-                                key={`hour-${hour}`}
-                                className="flex h-12 items-start justify-end pr-2 text-[11px] text-muted-foreground"
-                              >
-                                <span>{String(hour).padStart(2, "0")}:00</span>
-                              </div>
-                            ))}
-                          </div>
-                          {plannerDays.map((day) => (
-                            <div
-                              key={`${day.isoDate}-column`}
-                              className="relative border-l border-muted-foreground/20 bg-background"
-                            >
-                              <div className="absolute inset-0 pointer-events-none">
-                                {calendarRows.map((hour) => (
-                                  <div
-                                    key={`${day.isoDate}-grid-${hour}`}
-                                    className="h-12 border-t border-dashed border-muted-foreground/20"
-                                  />
-                                ))}
-                              </div>
-                              <div className="relative h-full">{renderDayEntries(day.entries)}</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-          </Tabs>
+          <Card>
+            <CardHeader>
+              <CardTitle>Ausstattung</CardTitle>
+              <CardDescription>Alle Details zur Raumausstattung</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-blue-600" />
+                  <span>{room.capacity} Sitzplätze</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Monitor className="h-5 w-5 text-blue-600" />
+                  <span>{room.has_beamer ? "Beamer vorhanden" : "Kein Beamer"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Wifi className="h-5 w-5 text-blue-600" />
+                  <span>WLAN verfügbar</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <svg
+                    className="h-5 w-5 text-blue-600"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M22 9H2M14 17H18M6 13V5M18 13V5M10 13V5M14 13V5M6 17H10M6 21V17M10 21V17"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span>{room.has_hdmi ? "HDMI-Anschluss" : "HDMI nicht verfügbar"}</span>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mt-4">
+                {room.description ?? "Weitere Informationen folgen in Kürze."}
+              </p>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="space-y-6 md:pl-4">

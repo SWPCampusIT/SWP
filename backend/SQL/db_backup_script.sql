@@ -104,7 +104,6 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     building_code TEXT NOT NULL,
     floor SMALLINT NOT NULL,
     room_number SMALLINT NOT NULL,
-    name TEXT,
     capacity SMALLINT NOT NULL DEFAULT 0,
     status room_status NOT NULL DEFAULT 'buchbar',
     has_beamer BOOLEAN NOT NULL DEFAULT false,

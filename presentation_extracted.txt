@@ -1,0 +1,603 @@
+
+===== SLIDE 1 =====
+CampusSpace
+Die smarte Raumverwaltung der Hochschule Bochum
+
+
+===== SLIDE 2 =====
+Agenda
+Problem & Zielbild
+Rollen & Privilegien
+Architektur (Frontend/Backend/DB)
+Infrastruktur & Datenhaltung
+Tech-Stack (Frontend/Backend)
+Developer T ools & Testing
+Technische Herausforderungen
+Key Features: Finden & Filtern in Echtzeit
+Key Feature: Visuelle Buchung im Grundriss
+Fazit & Next Steps.
+
+
+===== SLIDE 3 =====
+Frage an 
+Studenten
+Wer von Ihnen musste schon mal 
+alleine eine Klausur wiederholen und 
+hatte keine oder wenige Lernpartner 
+dafür?
+Wer ist schon mal von Gebäude zu 
+Gebäude gelatscht, um einen freien 
+Raum zu finden, nur im Endeffekt 
+wieder in der Lounge zu sitzen?
+Wer wurde schon mal in der Bibliothek 
+ermahnt, weil man zu laut war?
+
+
+===== SLIDE 4 =====
+Persona Mark
+• 22 Jahre, Informatik Student
+• Auf der Suche nach Lernpartnern
+• Ziel: Ein garantierter Arbeitsplatz & Lernpartner
+
+
+===== SLIDE 5 =====
+Herausforderungen
+• Fehlende Lerngruppe
+• Passenden Lernraum zu finden
+(Hoher Zeitaufwand)
+• Hohe Auslastungen & mangelnde
+Kapazitäten
+• Bibliotheken (für Stillarbeit
+geeignet)
+• Bluebox (nur für Architekten)
+
+
+===== SLIDE 6 =====
+Anfangsidee
+• Schnell Lerngruppen zu finden, um sich
+gemeinsam für Klausuren vorzubereiten
+• Schnell freie Räume zu finden
+
+
+===== SLIDE 7 =====
+Lösung:
+• Eine Webanwendung: mit allen verfügbaren
+Räumen auf einen Blick
+• Eine Zentrale Anwendung: bei der alle die 
+Möglichkeit bekommen einen Raum zu
+buchen
+• Smartes Rollen-System: Durch 
+automatisierte Rechtevergabe
+• Fairness durch Prioritäten
+
+
+===== SLIDE 8 =====
+Anforderungen
+• Benutzerregistrierung und -anmeldung
+• Raumübersicht & Filterung
+• Raumdetails & Buchungen
+• Buchungsübersicht & Verwaltung
+• Admin-Funktionalitäten
+• Export von Buchungsdaten
+• Rechtekonzept
+• Benachrichtigung per Mail
+
+
+===== SLIDE 9 =====
+Stack (Tool-Wahl)
+• Frontend: Next.js 15 + React 19 + TypeScript
+• Backend: Python + FastAPI
+• Datenzugriff: SQLAlchemy ORM auf 
+PostgreSQL
+• Auth/Sicherheit
+• Dev-BetriebMailpit
+
+
+===== SLIDE 10 =====
+Systemarchitektur
+
+
+===== SLIDE 11 =====
+Omar & David (Backend & Infrastruktur)
+• Concept: Ausarbeitung von Problemstellungen und Lösungsansätzen
+• Backend-Architektur
+• Security & Auth (Passwort-Hashing, Login/Registrierung, Session -Cookies)
+• Buchungs-Logik / Rollenkonzept (Policy)
+• API-Schnittstellen (Rest-API)
+• DevOps: Enwicklungsumgebung  (Start-/Stopp-Skripte & Docker-Infrastruktur)
+
+
+===== SLIDE 12 =====
+Eyad & Mohammad (Frontend & Datenmodellierung)
+• Strategie: Definition der User-Storys im Hinblick Anforderungen
+• Frontend Development:  Benutzeroberfläche in Next.js (Planner, Dashboard, UI -
+Logik)​
+• Data Design: Architektur der Datenbank (Räume, Rollen und Relationen)
+• User-Friendly-Interface
+• Testing
+
+===== SLIDE 13 =====
+Implementierungsansatz (wird noch von Mo 
+hinzugefügt)
+• Hier noch erklären wie wir mit der Implementierung vorgegangen 
+sind
+
+===== SLIDE 14 =====
+Frontend
+
+
+===== SLIDE 15 =====
+
+
+===== SLIDE 16 =====
+Frontend: TechnischenTeil
+• Next.js: Routing und Struktur
+• React: UI-Komponenten
+• Tailwind CSS: modernes, responsives Design 
+• TypeScript für strikte Typsicherheit.
+
+
+===== SLIDE 17 =====
+Einstieg in die App: Der Wochenplaner
+
+
+===== SLIDE 18 =====
+Server-Side Data Fetching 
+(PlannerPage)
+
+
+===== SLIDE 19 =====
+Dynamisches UI-Rendering
+(PlannerClient)
+
+
+===== SLIDE 20 =====
+State Management & Filterung
+(RoomsPage)
+• useState: Speichert den aktuellen Zustand der 
+Filter (z.B.gewähltesGebäude).
+• useEffect: Überwacht den State. Ändert sich der 
+Filter ([building]), wird automatisch ein neuer API-
+Call ausgelöst und die Raumliste (setRooms) 
+aktualisiert.
+
+
+===== SLIDE 21 =====
+Dynamisches Routing ([code]/page.tsx)
+
+
+===== SLIDE 22 =====
+In drei Schritten zum
+perfekten Lernraum
+
+
+===== SLIDE 23 =====
+Datenbank
+
+
+===== SLIDE 24 =====
+ER-Modell
+
+===== SLIDE 25 =====
+Erklärung der Tabellen
+3. Raumverwaltung
+rooms – Räume der Hochschule
+Speichert alle buchbaren Räume.
+building_hours – Gebäudeöffnungszeiten
+Speichert Öffnungszeiten je Gebäude und Wochentag
+4. Buchungssystem
+room_bookings – Raumreservierungen
+Speichert alle Raumreservierungen.
+room_booking_invites – Einladungen zu Buchungen
+Erlaubt das Einladen anderer Nutzer.
+1.Benutzerverwaltung (Authentication & Authorization)
+users – Benutzerkonten
+Speichert alle registrierten Nutzer der Anwendung.
+roles – Rollen im System
+Definiert Benutzerrollen für Berechtigungen.
+user_roles – Zuordnung Benutzer
+ Rolle
+Verknüpft Benutzer mit Rollen.
+2.Login- und Sicherheitsfunktionen
+sessions – Login Sessions
+Speichert aktive Login-Sessions.
+email_verifications – E-Mail Bestätigung
+Speichert Tokens zur Verifizierung von E-Mail-Adressen.
+password_reset_tokens – Passwort zurücksetzen
+Speichert Tokens für Passwort-Reset.
+prof_validierung – Professorenprüfung
+Speichert Daten aus einem Scraper von Hochschulseiten.
+
+
+===== SLIDE 26 =====
+Datenbank: Datenbankstruktur
+• Die Datenbank basiert auf einem relationalen
+Modell.
+Wichtige Elemente:
+• Tabellen für Benutzer, Räume und Buchungen
+• Fremdschlüssel (Foreign Keys) zur
+Verknüpfung der Daten
+• Indizes für schnelle Abfragen
+Dadurch können:
+• Benutzer Räume buchen.
+• Teilnehmer zu Buchungen eingeladen werden.
+• Zugriffsrechte über Rollen verwaltet werden.
+
+
+===== SLIDE 27 =====
+Backend
+
+
+===== SLIDE 28 =====
+Backend-Architektur & Kernmodule
+• Auth: Login, Session-Handling, E-Mail-
+Bestätigung, PW-Reset,  Admin-Verwaltung.
+• Bookings: Buchungslogik, Konfliktprüfung, 
+Kapazitätsregeln, Einladungen & Serientermine.
+• Rooms & Stats: Verwaltung Raumstammdaten, 
+Öffnungszeiten und Dashboard-Kennzahlen.
+• Rollenvalidierung (Webscrapper): Separater
+Prozess zur Status-Prüfung
+(Professoren/Mitarbeiter) über das 
+Hochschuladressbuch.
+• Zentrale Steuerung: Konfiguration von Rechten
+und Limit
+
+
+===== SLIDE 29 =====
+Features: Auth & Account-Lifecycle
+Login / Registrierung
+Account-Reaktivierung: Automatische Mail-Benachrichtigung bei Sperrung (z.B. durch zu viele 
+Fehlversuche).
+Self-Service-Flows: V ollautomatisierter Passwort-Reset und E-Mail-Verifizierung.
+Transparente Kommunikation: z. B.: Einladungen oder Stornierungen per Mail
+
+===== SLIDE 30 =====
+Sicherheit: Auth & 
+Account-Lifecycle
+• Sicherere Registrierung: 
+Nur über HSBO-Domains (@stud.hs-
+bochum.de / hs-bochum.de)
+• Automatisierte Rollenvergabe
+• Session - Sicherheit: 
+1. aktive Session pro User + TTL
+• Brute-Force-Schutz: 
+Account-Lockout nach konfigurierbaren
+Fehlersuchen inkl. Reaktivierungsmail
+• Echtzeit-Bann: 
+Sofortiges Löschen der Session bei
+Sperrung eines Nutzers
+• Passwort-Sicherheit
+
+
+===== SLIDE 31 =====
+Rollen-& 
+Berechtigungsko
+nzept (Policy + 
+Hirachie)
+• Zentrale Policy Klasse: 
+Berechtigungen sind an einem Ort: 
+BookingPolicy definiert und werden pro 
+Funktionalität überprüft
+• Override: 
+Eine Buchung kann durch eine höhere
+Priorität überschrieben werden (gleichstand
+reicht nicht aus!). 
+• Dynamische Limits: 
+Prüfung von definierten Flags: 
+Buchungsdauer, Anzahl aktiver Buchungen
+pro Nutzer, etc.
+
+
+===== SLIDE 32 =====
+Aufbau der Policy Klasse
+• Zentrale Regel-Instanz: 
+BookingPolicy(user) – Objekt bündelt
+Berechtigungen
+• Property-Abfragen: 
+einfache Abfragen wie can_recur, 
+can_manage_rooms, etc.
+• Validierungsüberprüfungen: 
+z.B. Course-Berechtigung, Dauer der 
+Buchung…
+• Konfliktüberprüfung: 
+can_override(), can_edit_booking (stornieren)
+
+
+===== SLIDE 33 =====
+Constants.py
+
+
+===== SLIDE 34 =====
+Automatische
+Rollenvergabe
+• Domain-Sperre: 
+(NUR HSBO-Domains erlaubt)
+• Live-Validierung(Webscrapper): 
+füllt prof_validierung_tableüber das 
+Adressbuch BO, bei jeder Registrierung
+• Titel Erkennung: 
+Prof-Rechte vom Datensatz: Titel 
+abgeleitet
+• Governance: 
+vom Admin verwaltbar
+
+
+===== SLIDE 35 =====
+Admin zentrale
+Verwaltungsrolle
+• Zentrale Verwaltungsrolle:
+• Konkrete Admin-Rechte:
+• User-Management: Suchen, Rollen 
+ändern, Bannen/Entbannen.
+• Raum- & Gebäude-Management:
+Anlage/Löschung von Räumen und 
+Verwaltung von Gebäude-Öffnungszeiten.
+• Booking-Perspektive: Globale Ansicht
+(view_all), Bearbeiten/Stornieren fremder 
+Buchungen und Prioritäts-Overrides bei
+Konflikten.
+• Self-Lockout: nicht möglich
+
+
+===== SLIDE 36 =====
+Buchungen: Regelwerk & Berichtungen 
+im Überblick:
+Grundregeln: Keine Buchungen in der V ergangenheit
+Rollenbasierte 
+Einschränkungen:
+Strenge Zeit-Limits und Begrenzungen 
+aktiver Buchungen
+Serienbuchungen sind reguliert und für 
+Studenten nicht möglich
+Konfliktlogik & Hirachie:
+can_override nur bei höherer Priorität
+Sperre: Keine zwei parallelen Buchungen 
+zur selben Zeit (für Studenten) 
+
+===== SLIDE 37 =====
+Buchungen: Serien, Stornierung & 
+Einladungen:
+• Einzel- und Serienbuchungen
+• Stornierungslogik
+• Einladungen & Rollen-Restriktionen
+• Kapazitätsgrenzen (MAX_INVITE_FACTOR)
+
+
+===== SLIDE 38 =====
+Rollen im Überblick
+• Serienbuchungen
+• Flag: Lehrveranstaltungen
+• Priviligierte Einladungen
+• Buchungsdauer / aktive Buchungen
+• Kapaztitäts-Override von Räumen
+• Globale Sicht der Buchungen
+• Raumbearbeitung (nur für Admin)
+
+
+===== SLIDE 39 =====
+Schnittstellen zu Rooms & Mail
+• Rooms als Abhängigkeit: 
+Buchungen sind vom Raumstatus abhängig
+(buchbar, gesperrt, Wartung, reserviert)
+• Öffnungszeiten (Gebäudedaten): 
+Buchungen können nicht außerhalb von 
+Öffnungszeiten stattfinden. 
+• Raumdetails & Sichbarkeit
+• Mails
+
+
+===== SLIDE 40 =====
+Überblick der Trennung
+Authentifizierung: Rechtevergabe, Login/Registrierung
+Bookings: Entscheidet fachlich (Wer/Wann/Was).
+Rooms: Liefert die Kontextdaten.
+Mail: Übernimmt die externe Kommunikation.
+
+===== SLIDE 41 =====
+Live Demo
+• Prof registrieren
+• Buchen/Serienbuchen
+• Lerngruppen
+• Einladungen…
+
+
+===== SLIDE 42 =====
+Größten Schwierigkeiten
+• Konzepte zu überlegen wie wir mit Rechten
+umgehen
+• Datenbank-Infrastruktur kostenloser Cloud 
+anbieter zu voll umzug nach docker
+• Organisation von Aufgaben und Umsetzung
+• Features im Nachhinein nach fest aufsetzen der 
+DB zu implementieren
+
+
+===== SLIDE 43 =====
+Erweiterungen
+• Bulk-Upload um mehrere Buchungen gleichzeitig anzulegen
+• Containerisierung via. Docker um es Plattformunabhängiger zu
+gestalten
+• Visuelle Buchungen (nicht erreicht)
+• Mehr Buchungsmöglichkeiten (z.B. innerhalb der Woche)
+
+
+===== SLIDE 44 =====
+Resümee & Ausblick (gpt) beispiel
+• Was wurde erfüllt? Erfolgreiche 
+Digitalisierung der Raumsuche, funktionierende 
+Echtzeit-Filterung und ein modular aufgebautes 
+Backend.
+• Was wir "mehr" gemacht haben: Erweiterte 
+Sicherheitsfeatures wie das Session-Management 
+mit Sliding Timeout und die externe 
+Professorenvalidierung via Webscraper.
+• Was noch nicht optimal läuft / 
+Herausforderungen: Konfliktregeln liegen primär 
+stark im Anwendungscode; harte Datenbank-
+Constraints fehlen noch als zweite Sicherheitslinie. 
+Zudem fehlt aktuell ein "Soft-Conflict"-Modell 
+(wie Wartelisten), da momentan nur hart abgelehnt 
+oder überschrieben wird.
+• Möglichkeiten für Weiterentwicklungen:
+Ausbau der Infrastruktur mit Docker Compose für 
+Frontend und Backend als CI/CD Pipeline und die 
+Implementierung von Bulk-Imports für Räume 
+durch Administratoren.
+
+
+===== SLIDE 45 =====
+
+
+===== SLIDE 46 =====
+ALLES DRUNTER IST ARCHIV
+
+===== SLIDE 47 =====
+Das Team hinterCampusSpace
+
+
+===== SLIDE 48 =====
+Problemstellung
+• Ineffiziente raumnutzung
+• Fehlende transparenz
+• Planungskonflikte
+• Echtzeit-verfügbarkeit statt ratespiel
+
+
+===== SLIDE 49 =====
+Zielbild
+CampusSpace – Smarter Raumfinder
+• Zentraler digitaler Einstiegspunkt für die gesamte Hochschule
+• Schnelle, transparenteVerfügbarkeitvon Räumen
+• Fokus auf spontane, reibungslose Raumsuche für Lerngruppen
+• Echtzeit-Übersicht über alle Räume
+• Intuitive, visuelle Buchung
+• AutomatisierteProzesseund Verifikation
+• Zentrales Management und Analyse der Raumnutzung
+
+
+===== SLIDE 50 =====
+Lösungsansatz
+• Echtzeit-Filterung
+• Visuelle Buchung
+• AutomatisierteVerwaltung
+
+
+===== SLIDE 51 =====
+Der CampusSpace Tech-Stack im Detail 
+
+
+===== SLIDE 52 =====
+Datenbank: Docker 
+Integration
+• Die Datenbank läuft in einem Docker-
+Container, wodurch mehrere Vorteile 
+entstehen:
+• Keine lokale Datenbankinstallation 
+erforderlich
+• Starten und Stoppen über Docker 
+oder Docker Compose
+• Konsistente 
+Entwicklungsumgebungfür alle 
+Entwickler
+(Windows, Linux, WSL)
+• Isolierte Ausführungder Datenbank 
+und weiterer Services
+wie z. B. Mailserver
+
+===== SLIDE 53 =====
+Backend
+• Backend: Python + FastAPI (klare 
+Router-Struktur für auth, rooms, 
+bookings).
+• Datenzugriff: PostgreSQL mit 
+SQLAlchemy ORM für effiziente und 
+strukturierte Datenspeicherung
+
+
+===== SLIDE 54 =====
+Toolauswahl im 
+Entwicklungsprozess
+• Agile Setup-Evolution: Start der 
+reinen UI-Entwicklung über 
+PowerShell. 
+• Datenbank-Migration: Wechsel von 
+temporärer Cloud-Anbieter zur 
+lokalen Docker-Datenbank 
+(Skalierungsgründe). 
+• Bewusster Trade-off: Vollständige 
+Containerisierung (FE/BE) aus 
+Zeitgründen zurückgestellt; Fokus auf 
+funktionale Dev-Umgebung. 
+
+
+===== SLIDE 55 =====
+Wird noch von David beschreiben
+Spezifische Privilegien im Detail
+
+
+===== SLIDE 56 =====
+Developer Tools: 
+Sicheres Testing
+Mailpit (lokal): 
+Simulation von 
+Bestätigungsm
+ails
+Kein Risiko für 
+echte 
+Nutzerdaten
+Nutzen: Testbar, 
+nachvollziehbar, 
+demo-sicher
+http://localhost:8025/
+
+===== SLIDE 57 =====
+Implementierung
+• Modulare Architektur: Klare Trennung in 
+spezialisierte Module statt monolithischer 
+Struktur.
+• Kernmodule:
+- Auth: Login, Sitzungsverwaltung, Passwort-
+Reset und Administrationsfunktionen
+- Bookings: Buchungsregeln, 
+Konfliktprüfung, Kapazitätsmanagement, 
+Serien- und Gruppenbuchungen.
+- Räume & Statistik: Raumverwaltung, 
+Öffnungszeiten und Systemkennzahlen.
+• Zentrale Konfiguration(constants + .env): 
+Systemweite Steuerung von Rechten, Limits 
+und Zeitzonen.
+
+
+===== SLIDE 58 =====
+Technische Herausforderungen
+• Wird noch von David beschreiben
+
+
+===== SLIDE 59 =====
+Das Backlog: Langfristige Features und
+Optimierungen
+wird noch von David beschrieben 
+
+
+===== SLIDE 60 =====
+Zusammenfassung
+CampusSpace:
+• Von der ersten Zeile Code bis zur fertigen
+Datenbank-Rolle: Ein System, das die Campus -
+Organisation nicht nur digitalisiert, sondern
+grundlegend verbessert.
+• Robustes Backend, intuitives Frontend, klare
+Regeln.
+• Status: Die Architektur steht. Die Basis-Features 
+funktionieren. Wir sind bereit für die nächste
+Phase.
+• Ein nutzerzentrierter 3-Schritte-Workflow, der 
+Komplexität verbirgt.
+• Ein moderner Tech-Stack (Next.js, FastAPI, 
+Docker), der Skalierbarkeit sichert.
+• Ein Team, das an echten Entwicklungs-Hurden
+(Datenbank-Sync, Git-Konflikte) gewachsen
+• Ist.
+• Die Beta-Version beweist: Smarte
+Raumbuchung an der Hochschule ist machbar.

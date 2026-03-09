@@ -155,7 +155,6 @@ def create_room(
         has_beamer=payload.has_beamer,
         has_hdmi=payload.has_hdmi,
         has_hybrid=payload.has_hybrid,
-        name=payload.name,
         description=payload.description,
     )
     db.add(room)
@@ -493,8 +492,6 @@ def update_room(
         room.has_hdmi = payload.has_hdmi
     if payload.has_hybrid is not None:
         room.has_hybrid = payload.has_hybrid
-    if payload.name is not None:
-        room.name = payload.name
     if payload.description is not None:
         room.description = payload.description
 
