@@ -1,143 +1,104 @@
+# CampusSpace
 
-# Anleitung STARTEN DES PROJEKTS ab 06.12.2025
+CampusSpace ist eine Webanwendung zur Raumreservierung an der Hochschule Bochum. Studierende und Lehrende können freie Räume suchen, Termine buchen und andere Personen einladen. Der Wochenplaner zeigt eigene Buchungen und Einladungen im zeitlichen Zusammenhang.
 
-# Hinweis zum beenden des Projekts:
-- Das "normale" stopp-script, speichert den aktuellen Stand der DB und beendet die Fenster damit beim nächsten Starten die gespeicherte db_seed.sql wieder eingelesen werden kann
+## Funktionen
 
-- Das kill-dev script, beendet ohne speichern der DB = alle vorgenommenen Änderung in der DB werden nicht gespeichert => z.B. es wird ein neuer User angelegt und das Projekt über kill-dev script beendet. USER != gespeichert
+- **Räume finden** – Verfügbarkeit für einen Zeitraum prüfen, nach Gebäude und Ausstattung wie Beamer, HDMI oder Hybridtechnik filtern und den Raumkalender öffnen.
+- **Buchungen verwalten** – Einzeltermine und je nach Rolle Terminserien anlegen, bearbeiten oder stornieren.
+- **Lerngruppen organisieren** – Offenen Gruppen beitreten, Teilnehmende einladen und Einladungen annehmen oder ablehnen.
+- **Termine planen** – Im Wochenplaner zwischen Wochen wechseln und Buchungsdetails aufrufen.
+- **Konto verwalten** – Registrieren, E-Mail-Adresse bestätigen, anmelden und bei Bedarf das Passwort zurücksetzen.
+- **Administration** – Gebäude, Öffnungszeiten, Räume und Benutzerkonten verwalten sowie Buchungsdaten als CSV oder Excel-Datei exportieren.
 
-***Hinweis:***
-Achtet darauf das ihr euch abmeldet wenn ihr das Script beendet, da der User womit wir auf der db zugreifen keine Rechte hat, selber Sessions einzufügen, wodurch das Script abbricht. 
+## Lokal starten unter Windows
 
-## Windows
+Für die Entwicklungsumgebung brauchst du Git, PowerShell, Docker Desktop mit laufender Docker Engine, Node.js mit npm und **Python 3.13.7**. Beim Anlegen von `backend/.venv` prüfen die Startskripte die Python-Version über `python3.13` oder `py -3.13`.
 
-- PowerShell im Projektverzeichnis öffnen
-- Docker Desktop starten und warten, bis der Daemon läuft, sonst können die Skripte keinen Container anlegen.
-- `.\scripts\start-dev.ps1` ausführen 
+```powershell
+git clone https://github.com/SWPCampusIT/SWP.git
+cd SWP
+```
 
-- Zum Beenden `.\scripts\stop-dev.ps1` verwenden. Dadurch werden Backend-/Frontend-Terminals geschlossen, der Docker-Container gestoppt und – wichtig – der aktuelle Datenbankstand in `backend/SQL/db_seed_data.sql` geschrieben. Nur so bleibt dein lokales Seed-File aktuell.
-- Falls in der DB ***NICHTS*** gespeichert werden soll, einfach `.\scripts\kill-dev.ps1` ausführen.
+Führe alle weiteren Befehle im Projektverzeichnis `SWP` aus. Für den ersten Start werden Internetzugriff und etwas Zeit für die Python- und npm-Pakete, das PostgreSQL-Image und Mailpit benötigt.
 
-## Datenbank
+> [!WARNING]
+> Beide Startskripte setzen die lokale PostgreSQL-Datenbank mit `--recreate` neu auf. Beende eine laufende Sitzung vorher mit `safe_stop-dev.ps1` und prüfe, ob der Export erfolgreich war. Sichere wichtige Daten zusätzlich außerhalb des Projektordners.
 
-- **pgAdmin-Verbindung** (nach `start-dev.sh` oder `start-dev.ps1`):
-  1. Add new Server.
-  2. Host: `localhost`
-  3. Port: `5433` (wird vom Script auf den Container weitergeleitet)
-  4. Maintenance DB / Database: `mydb`
-  5. Username: `postgres`
-  6. Passwort: `postgres` (oder eigene Werte, falls du die Umgebungsvariablen geändert hast)
-- Nach jedem `stop-dev` findest du den aktuellen Seed-Dump unter `backend/SQL/db_seed_data.sql`
-- **Browser-DB-View**: Beim Start wird automatisch ein leichtgewichtiger Viewer (pgweb) auf `http://localhost:8081` gestartet, der direkt die lokale DB anzeigt. Deaktivieren per `DB_VIEWER_ENABLED=false` (optional Ports/Name via `DB_VIEWER_PORT`, `DB_VIEWER_CONTAINER`, `DB_VIEWER_IMAGE`).
+### Startmodus wählen
 
-## Linux (native)
+Führe **einen** der beiden Befehle aus.
 
-### Voraussetzungen
-- **Python 3.13.7** (zwigend via `altinstall` = Befehl zum ausführen muss python3.13 lauten! + mit python3.13 --version => 3.13.7, überprüfen!). Das Skript legt automatisch `backend/.venv` an.
-- **Node.js inkl. npm** (LTS-Version genügt). `npm install` läuft automatisch im Frontend.
-- **Docker** inkl. laufendem Daemon. Standardmäßig wird der Benutzer in der Gruppe `docker` erwartet (`sudo usermod -aG docker <user>` und danach `newgrp docker` ausführen).
-- **curl + tar** (werden von `start-dev.sh` genutzt, um Mailpit herunterzuladen). Mailpit selbst wird automatisch nach `tools/mailpit/` installiert.
-- **Zugriff auf das Repository** inklusive `backend/.env` mit einer lokalen `DATABASE_URL`.
+| Ziel | PowerShell-Befehl | Geladene Daten |
+| --- | --- | --- |
+| Mit dem gespeicherten Stand arbeiten | `.\scripts\safe_start-dev.ps1` | Nach der Einrichtung werden die Tabellen geleert und aus `db_seed_data.sql` befüllt. Beim ersten Start ist das der Stand aus dem Repository. |
+| Mit Grunddaten beginnen | `.\scripts\clean_start-dev.ps1` | Schema und Grunddaten aus `db_backup_script.sql` und `db_constants_data.sql`. Der gespeicherte Stand wird übersprungen. |
 
-### Start / Stop
-1. Repository klonen/öffnen und ins Projektverzeichnis wechseln.
-2. `./scripts/start-dev.sh` ausführen. Das Skript
-   - erstellt/aktualisiert die virtuelle Python-Umgebung,
-   - führt `pip install` und `npm install` (falls nötig) aus,
-   - startet Docker-Postgres, Mailpit, Backend & Frontend in separaten Terminals.
-3. Wenn man beenden möchte: `./scripts/stop-dev.sh`. Dadurch werden
-   - alle Prozesse beendet und Terminalfenster geschlossen,
-   - der aktuelle Datenbankstand nach `backend/SQL/db_seed_data.sql` exportiert,
-   - der Postgres-Container sauber gestoppt.
+Die Skripte richten die virtuelle Umgebung ein, installieren die Abhängigkeiten und starten PostgreSQL, Mailpit, FastAPI und Next.js. Mit `--skip-install` kannst du die Paketinstallation überspringen, wenn alle Abhängigkeiten bereits installiert und aktuell sind.
 
+### Start überprüfen
 
+| Dienst | Lokale Adresse | Prüfung |
+| --- | --- | --- |
+| CampusSpace | [localhost:3000](http://localhost:3000) | Die Startseite öffnet sich. |
+| FastAPI | [localhost:8000/health](http://localhost:8000/health) | Die API antwortet mit `{"status":"ok"}`. |
+| API-Dokumentation | [localhost:8000/docs](http://localhost:8000/docs) | Swagger UI zeigt die verfügbaren Endpunkte. |
+| Mailpit | [localhost:8025](http://localhost:8025) | Hier landen lokale Testmails. Der SMTP-Port ist `1025`. |
+| PostgreSQL 15 | `localhost:5433` | Für pgAdmin die Datenbank `mydb` und die lokalen Zugangsdaten verwenden. |
 
-### Start / Stop
-1. Docker Desktop starten und sicherstellen, dass die WSL-Integration für die gewünschte Distro aktiviert ist.
-2. WSL-Terminal öffnen, ins Projektverzeichnis wechseln.
-3. `./scripts/start-dev.sh` innerhalb von WSL ausführen (gleiches Verhalten wie unter Linux).
-4. Zum Beenden `./scripts/stop-dev.sh` in WSL ausführen – damit werden die Prozesse beendet, der Seed-Dump aktualisiert und der Docker-Container gestoppt.
+### Erste Buchung testen
 
+1. Öffne [Registrieren](http://localhost:3000/register) und verwende für den lokalen Test eine studentische Adresse wie `testperson@stud.hs-bochum.de`.
+2. Öffne die Bestätigungsmail in [Mailpit](http://localhost:8025) und folge dem Link. Die E-Mail-Bestätigung ist in der mitgelieferten Konfiguration aktiviert.
+3. Melde dich an und wähle unter [Räume finden](http://localhost:3000/rooms) einen freien Zeitraum innerhalb der Gebäudeöffnungszeiten.
+4. Buche einen Raum und prüfe den Termin unter [Meine Buchungen](http://localhost:3000/bookings) und im [Wochenplaner](http://localhost:3000/planner). Wähle dort die Woche des gebuchten Termins aus.
 
-### Noch nicht umgesetzt
-> Hinweis: Die PowerShell-Skripte (`scripts/start-dev.ps1`, `scripts/setup-local-db.ps1`) können weiterhin genutzt werden, sind jedoch funktional identisch zu den Bash-Versionen. Unter Windows empfehlen wir den WSL-Weg, damit keine Unterschiede zwischen den Umgebungen entstehen.
+### Sitzung beenden
 
+| Ziel | PowerShell-Befehl | Auswirkung |
+| --- | --- | --- |
+| Änderungen speichern | `.\scripts\safe_stop-dev.ps1` | Exportiert die Daten nach `backend/SQL/db_seed_data.sql` und stoppt den Datenbankcontainer. |
+| Ohne Export beenden | `.\scripts\kill-dev.ps1` | Entfernt den Datenbankcontainer zwangsweise. Die bisherige SQL-Datei bleibt unverändert. |
 
-# Aufbau des Projekts:
+Melde dich vor dem Export ab. Prüfe im Terminal, ob `Seed-Dump aktualisiert.` erscheint. Beim nächsten Start mit `safe_start-dev.ps1` wird der exportierte Stand geladen.
 
-# Aufgaben:
+> [!IMPORTANT]
+> Auch nach einem Start mit `clean_start-dev.ps1` überschreibt ein erfolgreicher Export den bisherigen Stand. Die Datei `db_seed_data.sql` steht unter Versionskontrolle. Prüfe vor einem Commit mit `git status`, ob sie geändert wurde. Halte lokale Konten, Sitzungsdaten und persönliche Daten aus dem Commit heraus.
 
-Alle aktuellen Aufgaben werden in ***SWP-Funktionalitäten.md*** hier in diesem Repo zu finden sein.
+### Linux und WSL
 
-# Starten
+Die [Bash-Skripte](scripts/linux_scripts/) liegen eine Verzeichnisebene tiefer als die PowerShell-Skripte. Start, Stopp und Datenbank-Setup bestimmen `REPO_ROOT` über `$SCRIPT_ROOT/..` und landen dadurch in `scripts/`. Dort fehlen `backend/` und `frontend/`. Für das aktuelle Layout müsste der Pfad in diesen Skripten über `$SCRIPT_ROOT/../..` aufgelöst werden. Die oben beschriebenen Startmodi gelten für Windows.
 
-__SWP/scripts/start-dev.ps1__ => Anleitung Befolgen und ausführen   ==   Backend&Frontend wird automatisch gestartet. Bei vielen Fehlern erscheint ein Hinweis-Text.
+## Rollen und Buchungsregeln
 
-- Im Moment nur der Developer start, falls das Projekt produktiv deployed wird, muss das Script angepasst werden:
-  - z.B.: npm run dev **austauschen mit** npm run build & npm start, etc. 
+| Rolle | Rechte und Grenzen in der Standardkonfiguration |
+| --- | --- |
+| `student` | Bis zu drei aktive Buchungen mit jeweils höchstens vier Stunden. Einzeltermine und interne Einladungen. |
+| `faculty` und `prof` | Zusätzlich Serienbuchungen, Lehrveranstaltungen und externe Einladungen. Die studentischen Zeit- und Anzahlgrenzen entfallen. |
+| `admin` | Zusätzlich Zugriff auf alle Buchungen, Datenexport und Verwaltungsfunktionen. |
 
+Die [Buchungsregeln](backend/app/bookings/policy.py) verwenden bei mehreren Rollen die Rolle mit der höchsten Priorität. Die [Standardwerte](backend/app/constants.py) lassen sich über `backend/.env` anpassen.
 
+| Variable | Wert | Bedeutung |
+| --- | --- | --- |
+| `STUDENT_MAX_DURATION_HOURS` | `4` | Dauer einer studentischen Buchung in Stunden |
+| `STUDENT_MAX_ACTIVE_BOOKINGS` | `3` | Gleichzeitiges Kontingent aktiver Buchungen pro Studierendem |
+| `MAX_RECURRENCE_MONTHS` | `6` | Maximaler Zeitraum einer Terminserie in Monaten |
+| `BOOKING_TIMEZONE` | `Europe/Berlin` | Zeitzone für die Buchungslogik |
+| `EMAIL_CONFIRMATION_REQUIRED` | `true` | E-Mail-Adresse bei der Registrierung bestätigen |
 
+## Aufbau des Projekts
 
+Das Frontend verwendet Next.js 15, React 19, TypeScript und Tailwind CSS. Die [API-Routen von Next.js](frontend/app/api/) leiten Anfragen an das Python-Backend weiter. FastAPI verarbeitet die Anfragen und greift über SQLAlchemy und psycopg2 auf PostgreSQL zu.
 
-# Was ist npm?
-Node Package Manager 
+| Pfad | Inhalt |
+| --- | --- |
+| [frontend/app/](frontend/app/) | Seiten für Raumsuche, Buchungen, Planer, Lerngruppen und Kontoverwaltung |
+| [frontend/components/](frontend/components/) | Gemeinsame UI-Komponenten, Buchungsformular und Wochenplaner |
+| [backend/app/main.py](backend/app/main.py) | FastAPI-Einstiegspunkt mit `/auth`, `/rooms`, `/bookings`, `/stats` und `/health` |
+| [backend/app/bookings/](backend/app/bookings/) | Buchungslogik, Validierung, Berechtigungen und Benachrichtigungen |
+| [backend/db/](backend/db/) | Datenbankmodelle und Verbindungsverwaltung |
+| [backend/SQL/](backend/SQL/) | Datenbankschema, Grunddaten und gespeicherter Datenstand |
+| [scripts/](scripts/) | Start, Datenbankeinrichtung und Beenden der Entwicklungsumgebung |
 
-- Installiert automatisch genutzte Pakete/Bibliotheken (z.B. React, Next.js)
-
-Es ist anscheinend eine Laufzeitumgebung, wo unser "Projekt" läuft
-genauere Erklärung folgt noch...
-
-# Aufbau Projekt
-
-## Frontend:
-- Next.js => Framework für React
-- React   => JavaScript-Bibliothek. Next.js nutzt React
-
-- React Hook => Hilfsfunktionen in React z.B. merkt sich mit der "Funktion": useState, ob ein User eingeloggt ist
-- Rechart => Externe/ zusätzliche React-Bibliothek für Balken und Diagramme
-
-- Tailwind CSS => nicht relevant mehr Design von Buttons
-
-- TypeScript (ist wie JavaScript) <= wird von Next.js genutzt
-
-
-## Detailierte Erklärung
-
-Next.js & React 
-
-- React = Bibliothek mit der man UI-Komponenten baut (Buttons, Formulare, Tabellen etc..)
-      - bietet Funktionen wie useState (ist User noch eingeloggt?)
-      - Buttons werden automatisch geändert und hat immer dieselbe definierte Funktion bei einem Klick
-
-- Tailwind CSS ist für das Design des Buttons zuständig
-
-- Recharts = ein zusätzliche externe Bibliothek, die mit React gut zusammenarbeiten kann (Balken und Diagramme) => NUTZT React, um Balken und Diagramme zeichnen zu lassen?
-
-- Next.js = Framework, das auf React aufsetzt
-    - Routing(/login und /register enstehen automatisch aus den Ordnern app/)
-    - API routen etc.
-    - nutzt den button, um z.B. in einer Funktion zu sagen, was als nächstes geladen werden soll, z.B. wenn man auf Login klickt, soll die Startseite geladen werden
-    
-React   = Motor
-Next.js = Auto drumherum
-
-## Backend
-
-Python (FastAPI): Im moment nur main.py, muss noch in models, classes etc. aufgeteilt werden
-
-# Versionen
-
-Script zum starten gibt hierzu automatisch Hinweise wenn im Backend oder Fronted was fehlt.
-
-## Frontend
-- Im Frontend werden die Dependencies automatisch im package.json + package-lock.json festgelegt und automatisch mit npm install, installiert
-
-
-## Backend
-- Python: 3.13.7
-
-
-### Hinweis:
-.tsx = TypeScript mit React-Komponenten(JSX + Typen?)
-.ts = reine TypeScript-Datei (nur Logik)
+Die Abhängigkeiten stehen in [frontend/package.json](frontend/package.json) und [backend/requirements.txt](backend/requirements.txt). Die Skripte starten die Anwendung im Entwicklungsmodus mit `npm run dev` und Uvicorn mit `--reload`.
